@@ -36,6 +36,8 @@ echo "brief da demanda" > "$T/brief.md"
 
 echo "nova"
 deve_falhar "slug inválido" "slug inválido" "$ORQ" nova "X_ruim" "$T/brief.md"
+deve_falhar "slug de várias linhas" "slug inválido" "$ORQ" nova "$(printf 'abc\nX_ruim')" "$T/brief.md"
+deve_falhar "card de várias linhas" "fora do masteringflow" "$ORQ" nova outra "$T/brief.md" --card "$(printf 'https://masteringflow.co/kanban?task=a\nx')"
 out="$("$ORQ" nova pivot "$T/brief.md" --card "https://masteringflow.co/kanban?task=abc-123" --titulo '#1234 Exemplo "Global" | já')"
 igual "fase inicial" "$(cat "$ESTADO/pivot/estado")" nova
 igual "card gravado" "$(cat "$ESTADO/pivot/card")" "https://masteringflow.co/kanban?task=abc-123"
@@ -45,10 +47,12 @@ echo "$out" | grep -qF "Leia o arquivo $ESTADO/pivot/.prompt-lider.md e siga" &&
 deve_falhar "card fora do masteringflow" "fora do masteringflow" "$ORQ" nova outra "$T/brief.md" --card https://example.com
 [ ! -e "$ESTADO/outra" ] && ok "card inválido não deixa pasta" || nok "pasta criada com card inválido"
 out="$(env "$ORQ" status pivot 2>&1)"; echo "$out" | grep -q "pivot — nova" && ok "status de demanda nova" || nok "status: $out"
+deve_falhar "status de demanda inexistente" "não existe" "$ORQ" status fantasma
 deve_falhar "sessao com id inválido" "local_" "$ORQ" sessao pivot "abc"
+deve_falhar "sessao com id de várias linhas" "local_" "$ORQ" sessao pivot "$(printf 'local_a\nlocal_b')"
 deve_passar "grava a sessão" "$ORQ" sessao pivot local_0a1b2c
 igual "sessão lida" "$("$ORQ" sessao pivot)" local_0a1b2c
-"$ORQ" status pivot | grep -q "sessão local_0a1b2c" && ok "status mostra a sessão" || nok "status sem sessão"
+out="$("$ORQ" status pivot)"; echo "$out" | grep -q "sessão local_0a1b2c" && ok "status mostra a sessão" || nok "status sem sessão"
 grep -q "Leia $ESTADO/pivot/.prompt-self-review.md" "$ESTADO/pivot/.prompt-lider.md" \
   && ok "líder aponta o self-review em subagent" || nok "self-review no prompt do líder"
 [ -s "$ESTADO/pivot/.prompt-self-review.md" ] && ! grep -q "{{" "$ESTADO/pivot/.prompt-self-review.md" \
@@ -79,6 +83,7 @@ deve_falhar "demanda duplicada" "já existe" "$ORQ" nova pivot "$T/brief.md"
 echo "estado e gate"
 deve_falhar "pular para aprovado" "inválida" "$ORQ" estado pivot aprovado
 deve_passar "nova -> investigando" env ORQ_PAPEL=lider "$ORQ" estado pivot investigando
+grep -q "nova -> investigando (por lider)$" "$ESTADO/pivot/historico" && ok "histórico registra o papel" || nok "papel no histórico: $(cat "$ESTADO/pivot/historico")"
 deve_falhar "spec-pronto sem spec" "exige" env ORQ_PAPEL=lider "$ORQ" estado pivot spec-pronto
 echo "# spec" > "$ESTADO/pivot/spec.md"
 deve_passar "-> spec-pronto" env ORQ_PAPEL=lider "$ORQ" estado pivot spec-pronto
@@ -86,10 +91,14 @@ deve_falhar "líder não se aprova" "só o orquestrador" env ORQ_PAPEL=lider "$O
 deve_falhar "devolver sem feedback" "feedback" "$ORQ" estado pivot investigando
 deve_passar "devolver com feedback" "$ORQ" estado pivot investigando "trocar a coluna X"
 grep -q "trocar a coluna X" "$ESTADO/pivot/brief.md" && ok "feedback anexado ao brief" || nok "feedback no brief"
+grep -q "trocar a coluna X (por orquestrador)$" "$ESTADO/pivot/historico" && ok "histórico registra o orquestrador" || nok "orquestrador no histórico"
 env ORQ_PAPEL=lider "$ORQ" estado pivot spec-pronto >/dev/null
 deve_passar "orquestrador aprova" "$ORQ" estado pivot aprovado
 [ -s "$ESTADO/pivot/aprovado" ] && grep -q "^spec.md [0-9a-f]\{64\}$" "$ESTADO/pivot/aprovado" && ok "aprovado grava o hash" || nok "hash do aprovado"
+out="$("$ORQ" status pivot)"; echo "$out" | grep -qx "    spec aprovado: confere" && ok "status: spec aprovado confere" || nok "status sem 'spec aprovado: confere'"
 echo "mudança" >> "$ESTADO/pivot/spec.md"
+out="$("$ORQ" status pivot)"; echo "$out" | grep -qxF "    spec aprovado: MUDOU (spec.md)" && ok "status: spec aprovado MUDOU" || nok "status sem 'spec aprovado: MUDOU'"
+out="$("$ORQ" status)"; echo "$out" | grep -qxF "    spec aprovado: MUDOU (spec.md)" && ok "status geral também mostra o MUDOU" || nok "status geral sem MUDOU"
 deve_falhar "spec mudado barra implementando" "mudou depois da aprovação" "$ORQ" estado pivot implementando
 sed -i '' '$d' "$ESTADO/pivot/spec.md" 2>/dev/null || sed -i '$d' "$ESTADO/pivot/spec.md"
 deve_falhar "aprovado -> spec-pronto sem nota" "delta" "$ORQ" estado pivot spec-pronto
@@ -137,13 +146,16 @@ igual "destacada (sem branch)" "$(git -C "$W" branch --show-current)" ""
 igual "na LINHA do remoto" "$(git -C "$W" rev-parse HEAD)" "$(git -C "$ORQ_RAIZ/jaguar-plus-frontend" rev-parse origin/master)"
 grep -qx "jaguar-plus-frontend $W" "$ESTADO/pivot/worktrees" && ok "worktree registrada" || nok "registro"
 out="$("$ORQ" worktree pivot jaguar-plus 2>&1)"
-echo "$out" | grep -qF "agora: rode /jp:branch-open de dentro da worktree e depois git -C $ORQ_RAIZ/worktrees/jaguar-plus-wt-pivot switch <branch>" && ok "imprime o próximo passo" || nok "próximo passo: $out"
+WJ="$ORQ_RAIZ/worktrees/jaguar-plus-wt-pivot"
+echo "$out" | grep -qF "agora: rode /jp:branch-open de dentro da worktree; depois confira com git -C $WJ branch --show-current; se ainda estiver destacada, git -C $WJ switch <branch>" && ok "imprime o próximo passo" || nok "próximo passo: $out"
+grep -qF 'rode /jp:branch-open' "$ORQ" && nok "o orq fixa o prefixo jp na dica" || ok "a dica usa o prefixo do plugin"
 igual "segunda worktree registrada" "$(wc -l < "$ESTADO/pivot/worktrees" | tr -d ' ')" 2
-"$ORQ" status pivot | grep -q "worktree jaguar-plus $ORQ_RAIZ/worktrees/jaguar-plus-wt-pivot" && ok "status mostra a worktree" || nok "status sem worktree"
+out="$("$ORQ" status pivot)"; echo "$out" | grep -q "worktree jaguar-plus $ORQ_RAIZ/worktrees/jaguar-plus-wt-pivot" && ok "status mostra a worktree" || nok "status sem worktree"
 deve_falhar "worktree duplicada" "já existe" "$ORQ" worktree pivot jaguar-plus-frontend
 deve_falhar "repo inexistente" "não é um checkout" "$ORQ" worktree pivot nao-existe
 deve_falhar "repo que escapa da raiz" "repo inválido" "$ORQ" worktree pivot ../x
 deve_falhar "repo ponto-ponto" "repo inválido" "$ORQ" worktree pivot ..
+deve_falhar "repo de várias linhas" "repo inválido" "$ORQ" worktree pivot "$(printf 'jaguar-plus\n..')"
 echo "mudança" >> "$ESTADO/pivot/spec.md"
 deve_falhar "spec mudado barra a worktree" "mudou depois da aprovação" "$ORQ" worktree pivot sem-topo
 sed -i '' '$d' "$ESTADO/pivot/spec.md" 2>/dev/null || sed -i '$d' "$ESTADO/pivot/spec.md"
@@ -181,6 +193,10 @@ ORQ_ESTADO="$EPL" ORQ_PLUGINS_JSON="$T/plugins-0.47.0.json" "$ORQ" nova plug47 "
 PL="$EPL/plug47/.prompt-lider.md"
 grep -q '`jp:branch-open`' "$PL" && grep -q "devflow login" "$PL" && ! grep -q "jaguar-plus:[a-z]" "$PL" \
   && ok "0.47.0: prompt do líder com /jp: e devflow login" || nok "prompt do líder no 0.47.0"
+ORQ_ESTADO="$EPL" ORQ_PLUGINS_JSON="$T/plugins-0.47.0.json" "$ORQ" reviver plug46 >/dev/null 2>&1
+PL="$EPL/plug46/.prompt-lider.md.retomada"
+grep -q RETOMADA "$PL" && grep -q '`jp:branch-open`' "$PL" && ! grep -q "jaguar-plus:[a-z]" "$PL" && ! grep -q "{{" "$PL" \
+  && ok "reviver renderiza de novo o prompt (prefixo atual, sem {{)" || nok "reviver com o prompt antigo"
 
 echo "pr-aberto e fechar"
 echo "mudança" >> "$ESTADO/pivot/spec.md"
@@ -215,12 +231,30 @@ git -C "$ORQ_RAIZ/jaguar-beta" push -q -u origin feat/legado 2>/dev/null
 git -C "$ORQ_RAIZ/jaguar-beta" worktree add -q "$ORQ_RAIZ/jaguar-beta-wt-legado" feat/legado
 echo "dev-legado-beta w1:p9 w1 dev jaguar-beta $ORQ_RAIZ/jaguar-beta-wt-legado" >> "$ESTADO/legado/agentes"
 out="$("$ORQ" status legado 2>&1)"; echo "$out" | grep -q "■ legado — nova" && ! echo "$out" | grep -q "sessão" && ok "status de demanda antiga (só agentes, sem sessao)" || nok "status legado: $out"
+echo "$out" | grep -qxF "    worktree jaguar-beta $ORQ_RAIZ/jaguar-beta-wt-legado" && ok "status mostra a worktree do agentes" || nok "worktree legada no status: $out"
 echo "dev-legado-x w1:p8 w1 dev ../x $T/remotos" >> "$ESTADO/legado/agentes"
 echo "livre w1:p7 w1 lider - -" >> "$ESTADO/legado/agentes"
+echo "dev-sem-wt w1:p6 w1 dev jaguar-beta -" >> "$ESTADO/legado/agentes"
+out="$("$ORQ" status legado 2>&1)"
+igual "status lista só dev com caminho" "$(echo "$out" | grep -c '^    worktree ')" 2
 out="$("$ORQ" fechar legado 2>&1)"
 echo "$out" | grep -q "removida $ORQ_RAIZ/jaguar-beta-wt-legado" && ok "fechar remove worktree pushada no caminho antigo" || nok "fechar legado: $out"
 echo "$out" | grep -q "mantida $T/remotos: repo inválido" && ok "fechar recusa repo com ../ em agentes" || nok "repo inválido em agentes: $out"
 [ ! -e "$ORQ_RAIZ/jaguar-beta-wt-legado" ] && ok "worktree antiga removida do disco" || nok "worktree antiga ainda existe"
+
+echo "fechar com worktree travada"
+"$ORQ" nova trava "$T/brief.md" >/dev/null 2>&1
+"$ORQ" sessao trava local_trava1 >/dev/null
+WT="$ORQ_RAIZ/worktrees/jaguar-beta-wt-trava"
+git -C "$ORQ_RAIZ/jaguar-beta" worktree add -q -b feat/trava "$WT" feat/legado
+git -C "$WT" push -q -u origin feat/trava 2>/dev/null
+git -C "$ORQ_RAIZ/jaguar-beta" worktree lock "$WT"
+echo "jaguar-beta $WT" > "$ESTADO/trava/worktrees"
+out="$("$ORQ" fechar trava 2>&1)"
+echo "$out" | grep -qF "mantida $WT: git worktree remove recusou" && ok "remove recusado: mantém e diz" || nok "worktree travada: $out"
+igual "worktree travada: fase final" "$(cat "$ESTADO/trava/estado")" concluida
+echo "$out" | grep -qF "sessão do líder: local_trava1" && ok "worktree travada: lembra a sessão" || nok "sessão com worktree travada: $out"
+git -C "$ORQ_RAIZ/jaguar-beta" worktree unlock "$WT"
 
 echo "prs"
 EP="$T/estado-prs"; FX="$T/fixtures"; mkdir -p "$EP" "$FX"
