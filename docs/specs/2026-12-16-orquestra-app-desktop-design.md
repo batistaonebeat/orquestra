@@ -201,7 +201,7 @@ README e a skill do orquestrador passam a descrever o fluxo do app.
   Cassio (como no original).
 - Achado à parte: o repositório do Mario é **público** e expõe o IP de trava do banco de STG, a URL
   de STG, logins de pessoas e detalhes do fluxo interno. Um fork de repositório público também é
-  público. Severidade estimada: baixa. A decisão sobre isso é do Cassio (seção 9).
+  público. Severidade estimada: baixa. O Cassio decidiu manter o fork público (seção 9).
 
 ## 8. Segunda etapa (fora desta versão)
 
@@ -215,10 +215,12 @@ README e a skill do orquestrador passam a descrever o fluxo do app.
 Decidido na conversa: a abordagem A; o fork em `batistaonebeat`, clonado em `~/dev`; o líder abre
 com o título da task; `/jp:pr-open` digitado pelo Cassio; STG e plugin diário para depois.
 
+Decidido em 2026-12-16: **fica o fork público** `batistaonebeat/orquestra`, sabendo que ele é
+visível na internet sem login (conferido). Por isso nada com dado de cliente, segredo ou conteúdo
+de task entra no repositório; isso já é regra pela seção 7.
+
 Em aberto, para o Cassio:
-1. **Repositório público.** Manter o fork público (como o do Mario) ou trocar por um repositório
-   privado novo. Enquanto isso não se decide, nada desta branch vai para o GitHub (sem push).
-2. **Quem revisa, merja e deploya** `jaguar-plus`, `jaguar-plus-frontend` e `jaguar-beta` nas
+1. **Quem revisa, merja e deploya** `jaguar-plus`, `jaguar-plus-frontend` e `jaguar-beta` nas
    demandas do Cassio (o `pessoas.json` hoje diz Igor no plus e Guilherme no front e no beta).
 
 ## 10. Calls tomados na escrita (o Cassio pode corrigir)
