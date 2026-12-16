@@ -23,7 +23,7 @@ mostre a saída **como sai**: não reformate, não reordene, não resuma, não t
 - Só lê: GitHub (`gh api graphql`), a fila do `/jp:flow` (`flow-queue.mjs --summary`, ou `--resumo` antes do
   plugin 0.48.0, do plugin instalado no escopo de usuário, no checkout de cada repo; lê os dois vocabulários,
   inglês e legado; cache de 15 min em `demandas/.fila/`) e os arquivos das demandas (`card`, `nota`,
-  `resumo.md` — o Resumão usa `## Onde está`, senão a última frase de `## O que foi feito`). Grava só caches em `demandas/`. Não precisa de herdr.
+  `resumo.md` — o Resumão usa `## Onde está`, senão a última frase de `## O que foi feito`). Grava só caches em `demandas/`.
 - Pessoas, nomes curtos dos repos, ordem de merge e TTL: `config/pessoas.json`. Contexto humano que não está
   no GitHub entra por `orq nota <slug> "<texto>"` (começando com `decisão:` vira ✋). Link do card ou do QA plan:
   `orq card <slug> <url>` (`orq card <slug> -` apaga).

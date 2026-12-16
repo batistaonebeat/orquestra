@@ -9,6 +9,7 @@ T="$(mktemp -d)"
 trap 'rm -rf "$T"' EXIT
 
 export STUB_DIR="$T/stub" ORQ_RAIZ="$T/raiz" ORQ_PAINEL=0
+export ORQ_CONFIG="$AQUI/fixtures/pessoas.json"
 # nunca o plugin nem o GitHub de verdade: sem plugin instalado
 export ORQ_PLUGINS_JSON="$T/sem-plugin.json" ORQ_FILA_NODE="$AQUI/fila-stub"
 unset ORQ_PAPEL ORQ_ESTADO

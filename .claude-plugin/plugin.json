@@ -1,7 +1,7 @@
 {
   "name": "orquestra",
-  "version": "0.1.0",
-  "description": "Orquestrador de demandas: uma sessão Claude Code coordena líderes e devs em outras sessões via herdr, com human gate no spec e PRs pelas skills do jaguar-plus.",
+  "version": "0.2.0",
+  "description": "Orquestrador de demandas: uma sessão do app desktop do Claude coordena líderes (um por demanda) em outras sessões do app, com human gate no spec e PRs pelas skills do jaguar-plus.",
   "author": {
     "name": "Onebeat"
   },

@@ -11,8 +11,9 @@
   },
   "logins": {
     "igormeloonebeat": "Igor",
+    "batistaonebeat": "Você",
     "guilhermesjlender-1beat": "Guilherme",
-    "mariomendonca-1beat": "Você"
+    "mariomendonca-1beat": "Mario"
   },
   "ordemMerge": ["jaguar-plus", "jaguar-plus-ui", "jaguar-plus-frontend", "jaguar-beta"],
   "fila": {

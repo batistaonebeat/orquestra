@@ -1,0 +1,13 @@
+{
+  "name": "orquestra-local",
+  "owner": {
+    "name": "Cassio"
+  },
+  "plugins": [
+    {
+      "name": "orquestra",
+      "source": "./",
+      "description": "Orquestrador de demandas: uma sessão do app desktop do Claude coordena líderes (um por demanda) em outras sessões do app, com human gate no spec e PRs pelas skills do jaguar-plus."
+    }
+  ]
+}
