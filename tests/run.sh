@@ -866,7 +866,9 @@ grep -qF 'sem aspas nem espaços' "$SK" && ok "a skill confere a url do card" ||
 grep -qF 'tail -n 5' "$SK" && ok "re-gate mostra o delta do histórico" || nok "tail do histórico no gate"
 grep -qF ': sem sessão`' "$SK" && ok "a skill trata 'sem sessão'" || nok "'sem sessão' na skill"
 grep -qF 'título dela' "$SK" && ok "título #código vai para o líder" || nok "título do orquestrador na skill"
-cod="62""99"
-grep -qF "$cod" "$SK" "$AQUI/run.sh" && nok "código de task real na skill ou nos testes" || ok "sem código de task real na skill e nos testes"
+cod="62""99"; pur="Purch""asing"
+for f in "$SK" "$AQUI/run.sh" "$HOME_ORQ"/docs/specs/2026-12-16* "$HOME_ORQ"/docs/plans/* "$HOME_ORQ/README.md"; do
+  grep -qF -e "$cod" -e "$pur" "$f" && nok "código de task real em $(basename "$f")" || ok "sem código de task real em $(basename "$f")"
+done
 
 if [ "$falhas" -eq 0 ]; then echo "tudo verde"; else echo "$falhas falha(s)"; exit 1; fi

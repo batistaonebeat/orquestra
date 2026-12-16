@@ -57,7 +57,8 @@ Conferidos nas ferramentas de sessão do app em 2026-12-16:
 3. **Volta automática.** Quando uma sessão aberta pelo orquestrador termina um turno, o app retoma
    o orquestrador com uma nota que cita o último relatório dela. Isso substitui o `orq esperar`.
    A nota é o relato do líder, não a prova: o orquestrador confere os arquivos antes de agir.
-4. **Ida.** O orquestrador fala com o líder por `SendMessage` para o id `local_…` da sessão. O
+4. **Ida.** O orquestrador fala com o líder por `SendMessage` endereçado pelo nome da sessão (o
+   slug, como o `ListAgents` o mostra); o id `local_…` serve para o link e para arquivar. O
    líder tem de estar no **mesmo modo de permissão** do orquestrador; se não estiver, o app segura a
    mensagem para aprovação. O líder herda o modo.
 5. **Comando de usuário não se injeta.** `/jp:pr-open` (como `promote`, `sync` e `qa`) tem
