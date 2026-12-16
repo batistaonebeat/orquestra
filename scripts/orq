@@ -91,10 +91,11 @@ h() { "$HERDR" "$@"; }
 # {{JP}} é o prefixo do plugin instalado (jaguar-plus hoje, jp a partir do 0.47.0) e
 # {{DEVFLOW_LOGIN}} o subcomando de login do devflow daquela versão (ADR 0019 do plugin).
 # O self-review do subagent também é renderizado, na pasta da demanda, e é ele que
-# {{SELFREVIEW}} aponta.
+# {{SELFREVIEW}} aponta. A passada de UI (antes do PR) idem, em {{REVIEWUI}}.
 renderizar() { # template destino slug [repo branch worktree]
   local sr; sr="$(dir_demanda "$3")/.prompt-self-review.md"
   _renderizar "$ORQ_HOME/prompts/self-review.md" "$sr" "$3"
+  _renderizar "$ORQ_HOME/prompts/review-ui.md" "$(dir_demanda "$3")/.prompt-review-ui.md" "$3"
   _renderizar "$1" "$2" "$3" "${4:-}" "${5:-}" "${6:-}"
 }
 _renderizar() { # template destino slug [repo branch worktree]
@@ -102,6 +103,7 @@ _renderizar() { # template destino slug [repo branch worktree]
   sed -e "s|{{SLUG}}|$3|g" -e "s|{{ORQ}}|$ORQ|g" -e "s|{{RAIZ}}|$RAIZ|g" \
       -e "s|{{WORKTREES}}|$WORKTREES|g" \
       -e "s|{{SELFREVIEW}}|$(dir_demanda "$3")/.prompt-self-review.md|g" \
+      -e "s|{{REVIEWUI}}|$(dir_demanda "$3")/.prompt-review-ui.md|g" \
       -e "s|{{JP}}|$PLUGIN_PREFIXO|g" -e "s|{{DEVFLOW_LOGIN}}|$login|g" \
       -e "s|{{DEMANDA}}|$(dir_demanda "$3")|g" -e "s|{{REPO}}|${4:-}|g" \
       -e "s|{{BRANCH}}|${5:-}|g" -e "s|{{WORKTREE}}|${6:-}|g" "$1" > "$2"

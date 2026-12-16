@@ -55,6 +55,11 @@ grep -q '`jp:branch-open`' "$ESTADO/pivot/.prompt-lider.md" && grep -q '"/jp:pr-
   && grep -q "devflow login" "$ESTADO/pivot/.prompt-lider.md" \
   && ok "sem plugin legível: prefixo /jp: e devflow login" || nok "prefixo padrão no prompt do líder"
 [ -s "$HOME_ORQ/prompts/self-review.md" ] && ok "prompt do subagent de self-review existe" || nok "prompts/self-review.md"
+[ -s "$ESTADO/pivot/.prompt-review-ui.md" ] \
+  && ! grep -qE '\{\{(SLUG|ORQ|RAIZ|WORKTREES?|SELFREVIEW|REVIEWUI|JP|DEVFLOW_LOGIN|DEMANDA|REPO|BRANCH)\}\}' "$ESTADO/pivot/.prompt-review-ui.md" \
+  && ok "passada de UI renderizada na demanda" || nok "passada de UI renderizada na demanda"
+grep -q "Leia $ESTADO/pivot/.prompt-review-ui.md e siga. worktree=" "$ESTADO/pivot/.prompt-lider.md" \
+  && ok "líder aponta a passada de UI em subagent" || nok "passada de UI no prompt do líder"
 grep -q "pane rename w1:p1 pivot - lider" "$STUB_DIR/calls" && ok "pane do líder rotulada" || nok "pane do líder rotulada"
 grep -q "agent prompt lider-pivot Leia o arquivo $ESTADO/pivot/.prompt-lider.md" "$STUB_DIR/calls" \
   && ok "líder recebe o template" || nok "líder recebe o template"
@@ -96,6 +101,8 @@ P="$ESTADO/pivot/.prompt-dev-jaguar-plus-frontend.md"
 grep -q "{{" "$P" && nok "prompt do dev sem placeholders" || ok "prompt do dev sem placeholders"
 grep -q "Leia $ESTADO/pivot/.prompt-self-review.md e siga. worktree=$ORQ_RAIZ/worktrees/jaguar-plus-frontend-wt-pivot" "$P" \
   && ok "dev despacha self-review em subagent" || nok "self-review no prompt do dev"
+grep -q "Leia $ESTADO/pivot/.prompt-review-ui.md e siga. worktree=$ORQ_RAIZ/worktrees/jaguar-plus-frontend-wt-pivot" "$P" \
+  && ok "dev despacha a passada de UI em subagent" || nok "passada de UI no prompt do dev"
 deve_falhar "dev duplicado" "já existe" env ORQ_PAPEL=lider "$ORQ" dev pivot jaguar-plus-frontend feat/pivot
 novo_repo jaguar-plus feat/pivot
 "$ORQ" dev pivot jaguar-plus feat/pivot >/dev/null 2>&1
