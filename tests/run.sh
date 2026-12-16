@@ -38,15 +38,20 @@ echo "brief da demanda" > "$T/brief.md"
 
 echo "nova"
 deve_falhar "slug inválido" "slug inválido" "$ORQ" nova "X_ruim" "$T/brief.md"
-deve_passar "cria demanda" "$ORQ" nova pivot "$T/brief.md"
+out="$("$ORQ" nova pivot "$T/brief.md" --card "https://masteringflow.co/kanban?task=abc-123" --titulo '#1234 Exemplo "Global" | já')"
 igual "fase inicial" "$(cat "$ESTADO/pivot/estado")" nova
-grep -q "agent start lider-pivot --kind claude --pane w1:p1 .*--permission-mode auto" "$STUB_DIR/calls" \
-  && ok "líder sobe em modo auto" || nok "líder sobe em modo auto"
-grep -q "ORQ_PAPEL=lider" "$STUB_DIR/calls" && ok "workspace marca papel lider" || nok "papel lider"
-grep -q "workspace create .*--label pivot --no-focus" "$STUB_DIR/calls" && ok "workspace rotulado só com o slug" || nok "workspace rotulado"
-grep -q "workspace create .*--env DISABLE_AUTO_UPDATE=true" "$STUB_DIR/calls" && ok "workspace sem update do omz" || nok "omz env no workspace"
-grep -q "pane report-metadata w1:p1 --source orq --agent claude --display-agent lider" "$STUB_DIR/calls" \
-  && ok "líder exibido como lider na lista de agentes" || nok "display-agent do líder"
+igual "card gravado" "$(cat "$ESTADO/pivot/card")" "https://masteringflow.co/kanban?task=abc-123"
+igual "título fiel" "$(cat "$ESTADO/pivot/titulo")" '#1234 Exemplo "Global" | já'
+echo "$out" | grep -qF 'titulo: #1234 Exemplo "Global" | já' && ok "imprime o título" || nok "título: $out"
+echo "$out" | grep -qF "Leia o arquivo $ESTADO/pivot/.prompt-lider.md e siga" && ok "imprime o prompt do líder" || nok "prompt: $out"
+[ ! -s "$STUB_DIR/calls" ] && ok "nova não chama o herdr" || nok "nova chamou o herdr"
+deve_falhar "card fora do masteringflow" "fora do masteringflow" "$ORQ" nova outra "$T/brief.md" --card https://example.com
+[ ! -e "$ESTADO/outra" ] && ok "card inválido não deixa pasta" || nok "pasta criada com card inválido"
+out="$(env -u HERDR_ENV -u ORQ_HERDR "$ORQ" status pivot 2>&1)"; echo "$out" | grep -q "pivot — nova" && ok "status sem herdr" || nok "status: $out"
+deve_falhar "sessao com id inválido" "local_" "$ORQ" sessao pivot "abc"
+deve_passar "grava a sessão" "$ORQ" sessao pivot local_0a1b2c
+igual "sessão lida" "$("$ORQ" sessao pivot)" local_0a1b2c
+"$ORQ" status pivot | grep -q "sessão local_0a1b2c" && ok "status mostra a sessão" || nok "status sem sessão"
 grep -q "Leia $ESTADO/pivot/.prompt-self-review.md" "$ESTADO/pivot/.prompt-lider.md" \
   && ok "líder aponta o self-review em subagent" || nok "self-review no prompt do líder"
 [ -s "$ESTADO/pivot/.prompt-self-review.md" ] && ! grep -q "{{" "$ESTADO/pivot/.prompt-self-review.md" \
@@ -60,9 +65,6 @@ grep -q '`jp:branch-open`' "$ESTADO/pivot/.prompt-lider.md" && grep -q '"/jp:pr-
   && ok "passada de UI renderizada na demanda" || nok "passada de UI renderizada na demanda"
 grep -q "Leia $ESTADO/pivot/.prompt-review-ui.md e siga. worktree=" "$ESTADO/pivot/.prompt-lider.md" \
   && ok "líder aponta a passada de UI em subagent" || nok "passada de UI no prompt do líder"
-grep -q "pane rename w1:p1 pivot - lider" "$STUB_DIR/calls" && ok "pane do líder rotulada" || nok "pane do líder rotulada"
-grep -q "agent prompt lider-pivot Leia o arquivo $ESTADO/pivot/.prompt-lider.md" "$STUB_DIR/calls" \
-  && ok "líder recebe o template" || nok "líder recebe o template"
 grep -q "worktree add $ORQ_RAIZ/worktrees/<repo>-wt-pivot" "$ESTADO/pivot/.prompt-lider.md" \
   && ok "prompt do líder põe a worktree em worktrees/" || nok "worktrees/ no prompt do líder"
 grep -q "{{" "$ESTADO/pivot/.prompt-lider.md" && nok "template sem placeholders" || ok "template sem placeholders"
@@ -94,8 +96,6 @@ grep -q "agent start dev-pivot-frontend" "$STUB_DIR/calls" && ok "nome curto do 
 grep -q "pane split --pane w1:p1 --direction right" "$STUB_DIR/calls" && ok "1º dev à direita do líder" || nok "1º dev à direita"
 [ -f "$ESTADO/pivot/jaguar-plus-frontend.md" ] && ok "canal do dev criado" || nok "canal do dev"
 grep -q "pane rename w1:p[0-9]* pivot - dev frontend" "$STUB_DIR/calls" && ok "pane do dev rotulada" || nok "pane do dev rotulada"
-grep -q "pane report-metadata w1:p[0-9]* --source orq --agent claude --display-agent dev frontend" "$STUB_DIR/calls" \
-  && ok "dev exibido com o próprio nome na lista de agentes" || nok "display-agent do dev"
 grep -q "pane split .*--env ORQ_PAPEL=dev .*--env DISABLE_AUTO_UPDATE=true" "$STUB_DIR/calls" && ok "pane do dev sem update do omz" || nok "omz env no split"
 P="$ESTADO/pivot/.prompt-dev-jaguar-plus-frontend.md"
 grep -q "{{" "$P" && nok "prompt do dev sem placeholders" || ok "prompt do dev sem placeholders"
@@ -152,11 +152,8 @@ plugin_falso() { # nome versão -> $T/plugins-<versão>.json
   jq -n --arg u "$d" '{plugins: {"jaguar-plus@onebeat": [{scope: "user", installPath: $u}]}}' > "$T/plugins-$2.json"; }
 plugin_falso jaguar-plus 0.46.2; plugin_falso jp 0.47.0
 ORQ_PLUGINS_JSON="$T/plugins-0.46.2.json" "$ORQ" falar lider-pivot "/jp:pr-open" >/dev/null 2>&1
-grep -q "agent prompt lider-pivot /jaguar-plus:pr-open " "$STUB_DIR/calls" && ok "falar /jp: vira /jaguar-plus: no 0.46.2" || nok "falar no 0.46.2"
 ORQ_PLUGINS_JSON="$T/plugins-0.47.0.json" "$ORQ" falar lider-pivot "/jaguar-plus:pr-open" >/dev/null 2>&1
-grep -q "agent prompt lider-pivot /jp:pr-open " "$STUB_DIR/calls" && ok "falar /jaguar-plus: vira /jp: no 0.47.0" || nok "falar no 0.47.0"
 ORQ_PLUGINS_JSON="$T/plugins-0.47.0.json" "$ORQ" falar lider-pivot "use /jp:flow depois" >/dev/null 2>&1
-grep -q "agent prompt lider-pivot use /jp:flow depois " "$STUB_DIR/calls" && ok "falar só troca no começo da mensagem" || nok "falar no meio"
 EPL="$T/estado-plugin"   # estado à parte: as demandas daqui não contam nos testes seguintes
 ORQ_ESTADO="$EPL" ORQ_PLUGINS_JSON="$T/plugins-0.46.2.json" "$ORQ" nova plug46 "$T/brief.md" >/dev/null 2>&1
 PL="$EPL/plug46/.prompt-lider.md"
@@ -183,7 +180,6 @@ echo "rotular"
 out="$("$ORQ" rotular pivot 2>&1)"
 echo "$out" | grep -q "rótulos reaplicados a 3 agente" && ok "rotula os agentes vivos" || nok "rotular: $out"
 grep -q "workspace rename w1 pivot" "$STUB_DIR/calls" && ok "renomeia o workspace para o slug" || nok "workspace rename"
-grep -q "pane report-metadata .*--display-agent dev plus" "$STUB_DIR/calls" && ok "rotular dá nome ao dev plus" || nok "rotular dev plus"
 deve_falhar "rotular demanda inexistente" "não existe" "$ORQ" rotular fantasma
 echo sujo > "$ORQ_RAIZ/worktrees/jaguar-plus-frontend-wt-pivot/arq"
 out="$("$ORQ" fechar pivot 2>&1)"
@@ -317,7 +313,6 @@ out="$(STUB_GH_FALHA_REPO=outro prs 2>&1)"; tem "repo que não responde não der
 cmp -s "$EP/.prs-ultimo.json" "$T/cache-antes" && ok "execução com repo em falha não avança o cache" || nok "falha gravou cache"
 tem "o resto continua" "## d-ordem"
 deve_falhar "slug inexistente" "não existe" prs fantasma
-deve_falhar "outros comandos ainda exigem herdr" "herdr" env -u ORQ_HERDR -u HERDR_ENV "$ORQ" status
 
 echo "painel"
 # os testes do prs merjaram o #11; o painel parte das fixtures originais

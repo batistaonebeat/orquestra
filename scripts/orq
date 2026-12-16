@@ -181,30 +181,48 @@ subir_agente() { # nome pane arquivo-prompt [confiar]
 # --- comandos ---------------------------------------------------------------
 
 cmd_nova() {
-  [ $# -eq 2 ] || die "uso: orq nova <slug> <arquivo-brief>"
-  local slug="$1" brief="$2" d ws pane r
+  local slug="" brief="" card="" titulo="" d uso='uso: orq nova <slug> <arquivo-brief> [--card <url>] [--titulo "<texto>"]'
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --card) [ $# -ge 2 ] || die "--card pede a url do card"; card="$2"; shift 2 ;;
+      --titulo) [ $# -ge 2 ] || die "--titulo pede o texto do título"; titulo="$2"; shift 2 ;;
+      --*) die "opção desconhecida '$1' ($uso)" ;;
+      *) if [ -z "$slug" ]; then slug="$1"; elif [ -z "$brief" ]; then brief="$1"; else die "$uso"; fi; shift ;;
+    esac
+  done
+  [ -n "$slug" ] && [ -n "$brief" ] || die "$uso"
   validar_slug "$slug"
   [ -f "$brief" ] || die "brief '$brief' não existe"
+  [ -z "$card" ] || echo "$card" | grep -Eq "$CARD_RE" \
+    || die "url fora do masteringflow: use .../kanban?task=<id> ou .../engineering/qa?plan=QA-NN"
   d="$(dir_demanda "$slug")"
   [ ! -e "$d" ] || die "demanda '$slug' já existe"
   mkdir -p "$d"
   cp "$brief" "$d/brief.md"
   echo nova > "$d/estado"
-  : > "$d/agentes"
   registrar "$slug" "nova"
-
-  env_pane lider "$slug"
-  r="$(h workspace create --cwd "$RAIZ" --label "$slug" --no-focus "${ENV_PANE[@]}")"
-  ws="$(echo "$r" | jq -r '.result.workspace.workspace_id')"
-  pane="$(echo "$r" | jq -r '.result.root_pane.pane_id')"
-  echo "$ws" > "$d/workspace"
-  agente_registrar "$slug" "lider-$slug" "$pane" "$ws" lider
-  rotular_pane "$pane" "$slug" lider
+  [ -z "$card" ] || printf '%s\n' "$card" > "$d/card"
+  [ -z "$titulo" ] || printf '%s\n' "$titulo" > "$d/titulo"
   renderizar "$ORQ_HOME/prompts/lider.md" "$d/.prompt-lider.md" "$slug"
-  subir_agente "lider-$slug" "$pane" "$d/.prompt-lider.md"
-  exibir_agente "$pane" lider
   painel_local
-  echo "demanda '$slug' criada: workspace $ws, agente lider-$slug"
+  echo "titulo: ${titulo:-$slug}"
+  echo "--- prompt ---"
+  echo "Você é o líder da demanda $slug. Leia o arquivo $d/.prompt-lider.md e siga as instruções dele à risca."
+  echo "--- fim ---"
+}
+
+cmd_sessao() {
+  [ $# -ge 1 ] && [ $# -le 2 ] || die "uso: orq sessao <slug> [<local_id>]"
+  local slug="$1" id="${2:-}" d
+  exigir_demanda "$slug"; d="$(dir_demanda "$slug")"
+  if [ -z "$id" ]; then
+    if [ -s "$d/sessao" ]; then cat "$d/sessao"; else echo "$slug: sem sessão"; fi
+  else
+    echo "$id" | grep -Eq '^local_[A-Za-z0-9_-]+$' || die "id de sessão inválido '$id': o app usa local_<id> (volta do start_session)"
+    printf '%s\n' "$id" > "$d/sessao"
+    registrar "$slug" "sessão $id"
+    echo "$slug: sessão gravada"
+  fi
 }
 
 # transições válidas: "de>para:papel" (papel '*' = qualquer)
@@ -339,17 +357,18 @@ snapshot() { # [slug]
 }
 
 cmd_status() {
-  local slug="${1:-}" linha
+  local slug="${1:-}" d s linha
   [ -n "$slug" ] || plugin_linha_status
   [ -d "$ESTADO" ] && [ -n "$(ls -A "$ESTADO" 2>/dev/null | grep -v '^\.')" ] || { echo "nenhuma demanda"; return; }
-  snapshot "$slug" | while read -r tipo s a b c; do
-    if [ "$tipo" = F ]; then
-      linha="■ $s — $a"
-      [ ! -f "$(dir_demanda "$s")/prs" ] || linha="$linha — $(cat "$(dir_demanda "$s")/prs")"
-      echo "$linha"
-    else
-      printf '    %-34s %-6s %s\n' "$a" "$b" "$c"
-    fi
+  for d in "$ESTADO"/*/; do
+    [ -f "$d/estado" ] || continue
+    s="$(basename "$d")"
+    [ -z "$slug" ] || [ "$slug" = "$s" ] || continue
+    linha="■ $s — $(fase_de "$s")"
+    [ ! -f "$d/prs" ] || linha="$linha — $(cat "$d/prs")"
+    echo "$linha"
+    [ ! -s "$d/sessao" ] || echo "    sessão $(head -n1 "$d/sessao")"
+    [ ! -f "$d/worktrees" ] || awk 'NF >= 2 {print "    worktree " $1 " " $2}' "$d/worktrees"
   done
 }
 
@@ -742,8 +761,6 @@ EOF
 
 main() {
   local sub="${1:-ajuda}"; shift || true
-  # `prs`, `painel`, `nota`, `card`, `stg` e `fila` só leem/escrevem arquivos e leem o GitHub: rodam sem herdr
-  case "$sub" in prs|painel|nota|card|stg|fila|plugin-diario) ;; *) [ "${HERDR_ENV:-}" = 1 ] || [ -n "${ORQ_HERDR:-}" ] || die "não estou dentro do herdr (HERDR_ENV != 1)" ;; esac
   command -v jq >/dev/null || die "precisa do jq"
   plugin_ler
   RAIZ="$(achar_raiz)"
@@ -757,7 +774,7 @@ main() {
     fila)
       if [ "${1:-}" = --atualizar ]; then shift; ORQ_RAIZ="$RAIZ" ORQ_ESTADO="$ESTADO" "$ORQ_HOME/scripts/orq-fila" --atualizar "$@" >/dev/null || true; fi
       ORQ_RAIZ="$RAIZ" ORQ_ESTADO="$ESTADO" exec "$ORQ_HOME/scripts/orq-fila" --idade "$@" ;;
-    nova|estado|dev|falar|ler|teclas|status|esperar|reviver|rotular|fechar|nota|card|stg) "cmd_$sub" "$@" ;;
+    nova|sessao|estado|dev|falar|ler|teclas|status|esperar|reviver|rotular|fechar|nota|card|stg) "cmd_$sub" "$@" ;;
     plugin-diario) cmd_plugin_diario "$@" ;;
     ajuda|-h|--help) ajuda ;;
     *) die "comando desconhecido '$sub' (orq ajuda)" ;;
