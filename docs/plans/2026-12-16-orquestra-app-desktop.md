@@ -44,7 +44,7 @@ original `docs/specs/2026-10-09-orquestrador-design.md`.
 
 ---
 
-### Tarefa 1: `orq` sem herdr — `nova`, `sessao`, `status` e o `main`
+### Task 1: `orq` sem herdr — `nova`, `sessao`, `status` e o `main`
 
 **Arquivos:**
 - Modificar: `scripts/orq` (`cmd_nova`, `cmd_status`, `main`; novo `cmd_sessao`)
@@ -99,7 +99,7 @@ igual "sessão lida" "$("$ORQ" sessao pivot)" local_0a1b2c
 
 - [ ] **Passo 5: Commit.** `git commit -m "feat(orq): nova, sessao e status sem herdr"` (só `scripts/orq` e `tests/run.sh`).
 
-### Tarefa 2: trava do spec aprovado por hash
+### Task 2: trava do spec aprovado por hash
 
 **Arquivos:** Modificar `scripts/orq` (`cmd_estado`) · Testar `tests/run.sh` (seção `estado e gate`)
 
@@ -129,7 +129,7 @@ deve_passar "spec igual libera implementando" "$ORQ" estado pivot implementando
 - [ ] **Passo 4:** Rode. Esperado: as seções `estado e gate` e `pr-aberto` verdes.
 - [ ] **Passo 5: Commit.** `feat(orq): aprovado trava o spec por hash`
 
-### Tarefa 3: `orq worktree`
+### Task 3: `orq worktree`
 
 **Arquivos:** Modificar `scripts/orq` (novo `cmd_worktree`) · Testar `tests/run.sh` (nova seção `worktree`, no lugar de `dev`)
 
@@ -164,7 +164,7 @@ deve_falhar "repo sem origin" "origin" "$ORQ" worktree pivot sem-origin
 - [ ] **Passo 4:** Rode. Esperado: a seção `worktree` verde.
 - [ ] **Passo 5: Commit.** `feat(orq): worktree destacada na LINHA para o branch-open`
 
-### Tarefa 4: sai o herdr — `reviver`, `fechar` e a limpeza
+### Task 4: sai o herdr — `reviver`, `fechar` e a limpeza
 
 **Arquivos:**
 - Modificar: `scripts/orq` (`cmd_reviver`, `cmd_fechar`, `ajuda`, cabeçalho)
@@ -197,7 +197,7 @@ deve_falhar "repo sem origin" "origin" "$ORQ" worktree pivot sem-origin
 - [ ] **Passo 4:** Rode `bash tests/run.sh`. Esperado: `tudo verde`.
 - [ ] **Passo 5: Commit.** `refactor(orq): remove o herdr; reviver e fechar para o app desktop`
 
-### Tarefa 5: prompt do líder
+### Task 5: prompt do líder
 
 **Arquivos:** Modificar `prompts/lider.md` · Testar `tests/run.sh` (asserções no `.prompt-lider.md` renderizado)
 
@@ -223,7 +223,7 @@ deve_falhar "repo sem origin" "origin" "$ORQ" worktree pivot sem-origin
 - [ ] **Passo 4:** Rode. Esperado: `tudo verde`.
 - [ ] **Passo 5: Commit.** `feat(prompts): líder para o app desktop, sem devs e com marcadores`
 
-### Tarefa 6: skill do orquestrador
+### Task 6: skill do orquestrador
 
 **Arquivos:** Modificar `skills/orquestrador/SKILL.md` · Testar `tests/run.sh` (asserções de texto sobre a skill)
 
@@ -252,7 +252,7 @@ deve_falhar "repo sem origin" "origin" "$ORQ" worktree pivot sem-origin
 - [ ] **Passo 4:** Rode. Esperado: `tudo verde`.
 - [ ] **Passo 5: Commit.** `feat(skill): orquestrador com as sessões do app desktop`
 
-### Tarefa 7: pessoas, carregamento do plugin e README
+### Task 7: pessoas, carregamento do plugin e README
 
 **Arquivos:**
 - Criar: `.claude-plugin/marketplace.json`, `tests/fixtures/pessoas.json` (cópia do `config/pessoas.json` atual)
@@ -281,7 +281,7 @@ deve_falhar "repo sem origin" "origin" "$ORQ" worktree pivot sem-origin
   `bash tests/run.sh`. Tire as menções a herdr, `HERDR_ENV`, `orq rotular` e `orq esperar`.
 - [ ] **Passo 6: Commit.** `chore: pessoas do Cassio, marketplace local e README do app desktop`
 
-### Tarefa 8: smoke no app e push
+### Task 8: smoke no app e push
 
 **Arquivos:** nenhum novo. Ajustes que o smoke revelar voltam como commits pequenos, com teste quando couber.
 
