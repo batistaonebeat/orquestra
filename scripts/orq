@@ -228,7 +228,7 @@ cmd_sessao() {
 # transições válidas: "de>para:papel" (papel '*' = qualquer)
 TRANSICOES="nova>investigando:* investigando>spec-pronto:* spec-pronto>aprovado:orquestrador
 spec-pronto>investigando:orquestrador aprovado>implementando:* implementando>spec-pronto:*
-implementando>pr-aberto:* pr-aberto>pr-aberto:*"
+implementando>pr-aberto:* pr-aberto>pr-aberto:* aprovado>spec-pronto:*"
 
 # hash do spec (e do contrato, se houver) gravado ao aprovar; a sessão não
 # carrega papel, então a aprovação vale para este conteúdo exato
@@ -247,7 +247,7 @@ conferir_aprovado() {
   [ -s "$d/aprovado" ] || die "'$slug' não tem o arquivo aprovado: volte com orq estado $slug spec-pronto \"<delta>\" e passe pelo gate de novo"
   while read -r f h; do
     [ -n "$f" ] || continue
-    [ "$(shasum -a 256 < "$d/$f" 2>/dev/null | cut -d' ' -f1)" = "$h" ] \
+    [ "$({ shasum -a 256 < "$d/$f"; } 2>/dev/null | cut -d' ' -f1)" = "$h" ] \
       || die "o spec mudou depois da aprovação ($f): volte com orq estado $slug spec-pronto \"<delta>\" e passe pelo gate de novo"
   done < "$d/aprovado"
 }
@@ -278,7 +278,7 @@ cmd_estado() {
   case "$para" in
     spec-pronto)
       [ -s "$d/spec.md" ] || die "spec-pronto exige $d/spec.md"
-      [ "$de" != implementando ] || [ -n "$nota" ] || die "voltar para spec-pronto exige nota com o delta de escopo" ;;
+      { [ "$de" != implementando ] && [ "$de" != aprovado ]; } || [ -n "$nota" ] || die "voltar para spec-pronto exige nota com o delta de escopo" ;;
     investigando)
       if [ "$de" = spec-pronto ]; then
         [ -n "$nota" ] || die "devolver o spec exige nota com o feedback"

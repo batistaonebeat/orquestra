@@ -86,6 +86,15 @@ deve_passar "orquestrador aprova" "$ORQ" estado pivot aprovado
 echo "mudança" >> "$ESTADO/pivot/spec.md"
 deve_falhar "spec mudado barra implementando" "mudou depois da aprovação" "$ORQ" estado pivot implementando
 sed -i '' '$d' "$ESTADO/pivot/spec.md" 2>/dev/null || sed -i '$d' "$ESTADO/pivot/spec.md"
+deve_falhar "aprovado -> spec-pronto sem nota" "delta" "$ORQ" estado pivot spec-pronto
+deve_passar "aprovado -> spec-pronto com nota" "$ORQ" estado pivot spec-pronto "ajuste de escopo"
+echo "# contrato" > "$ESTADO/pivot/contrato.md"
+echo "spec revisado" >> "$ESTADO/pivot/spec.md"
+deve_passar "reaprova o spec revisado" "$ORQ" estado pivot aprovado
+grep -q "^contrato.md [0-9a-f]\{64\}$" "$ESTADO/pivot/aprovado" && ok "aprovado grava o hash do contrato" || nok "hash do contrato"
+echo "mudança" >> "$ESTADO/pivot/contrato.md"
+deve_falhar "contrato mudado barra implementando" "mudou depois da aprovação (contrato.md)" "$ORQ" estado pivot implementando
+sed -i '' '$d' "$ESTADO/pivot/contrato.md" 2>/dev/null || sed -i '$d' "$ESTADO/pivot/contrato.md"
 deve_passar "spec igual libera implementando" "$ORQ" estado pivot implementando
 
 echo "dev"
