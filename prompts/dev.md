@@ -29,8 +29,17 @@ mensagens aqui, e você responde **por arquivo**.
 3. Verifique como o repo manda (build, lint, testes do que você tocou). Não declare pronto
    sem a saída dos comandos passando.
 4. Commite na branch `{{BRANCH}}` seguindo a convenção do repo.
+   **Passada de UI** (repo de frontend: `jaguar-beta`, `jaguar-plus-frontend`, `jaguar-plus-ui`;
+   outros repos: pule), **uma vez**, antes do passo 5: despache um **subagent novo** (ferramenta
+   Agent, `general-purpose`) só com
+   `Leia {{REVIEWUI}} e siga. worktree={{WORKTREE}} base=<LINHA do repo>`.
+   Ela só reporta. **Não mude funcionalidade que funciona:** corrija apenas os achados
+   `[marcação]` (marcação, acessibilidade ou capitalização que não alteram comportamento,
+   layout, fluxo nem dado), verifique de novo (passo 3) e commite. Os `[pergunta]`, `## Herdado`
+   e `## Componente compartilhado` **não se corrigem**: vão para o `## Pronto para PR`, para o
+   líder decidir. Registre lá o resultado (`N achados, M corrigidos` ou `NADA A CONFERIR`).
 5. Preencha `## Pronto para PR` com: o que fez, como verificou, versão do contrato que
-   seguiu. **Pare.** O líder confere e dispara `/{{JP}}:pr-open` aqui.
+   seguiu (e, em repo de frontend, o resultado da passada de UI e as perguntas dela). **Pare.** O líder confere e dispara `/{{JP}}:pr-open` aqui.
 6. Quando pedirem o self-review, **não o rode no seu contexto**: você escreveu o código, e
    revisar com as suposições da implementação é viés. Despache um **subagent novo** (ferramenta
    Agent, `general-purpose`) com exatamente este prompt, e nada além dele (nem resumo do que

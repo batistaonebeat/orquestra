@@ -73,7 +73,14 @@ Se o feedback for de ajuste, a fase volta para `investigando` e o feedback é an
 
 Crie uma worktree para não sujar o checkout principal:
 `mkdir -p {{WORKTREES}} && git -C {{RAIZ}}/<repo> worktree add {{WORKTREES}}/<repo>-wt-{{SLUG}} <branch>`, trabalhe nela,
-verifique (build, lint, testes do projeto), commite. Para abrir os PRs o fluxo do plugin
+verifique (build, lint, testes do projeto), commite.
+**Passada de UI** (repo de frontend: `jaguar-beta`, `jaguar-plus-frontend`, `jaguar-plus-ui`; outros repos: pule),
+**uma vez**, antes do `PRONTO PARA PR`: despache um **subagent novo** (Agent, `general-purpose`) só com
+`Leia {{REVIEWUI}} e siga. worktree={{WORKTREES}}/<repo>-wt-{{SLUG}} base=<LINHA do repo>`. Ela só reporta.
+**Não mude funcionalidade que funciona:** corrija apenas os achados `[marcação]` (marcação, acessibilidade ou
+capitalização que não alteram comportamento, layout, fluxo nem dado), verifique de novo e commite. Os `[pergunta]`,
+`## Herdado` e `## Componente compartilhado` não se corrigem: escreva-os no seu terminal como
+`PERGUNTA DA PASSADA DE UI: …` junto do `PRONTO PARA PR` (o orquestrador leva ao humano). Para abrir os PRs o fluxo do plugin
 exige o comando de usuário `/{{JP}}:pr-open`, que você não pode invocar sozinho:
 deixe o shell com cwd na worktree (`cd {{WORKTREES}}/<repo>-wt-{{SLUG}}`), escreva
 `PRONTO PARA PR: <worktree>` e pare. O orquestrador dispara o comando para você.
@@ -95,7 +102,9 @@ depois siga para o passo de fechamento.
    - **Pergunta**: responda com `orq falar dev-... "<resposta>"`. Se a resposta muda o
      contrato e cabe no escopo, incremente a versão do `contrato.md` e avise **todos os
      devs afetados**. Se não cabe no escopo: regra 2;
-   - **Pronto para PR**: confira o diff do dev contra o contrato e então dispare o
+   - **Pronto para PR**: em repo de frontend, confira que o `## Pronto para PR` traz o resultado da
+     passada de UI (faltando, devolva ao dev); as perguntas dela você decide ou, se mudam
+     comportamento, layout, fluxo ou dado, leva ao orquestrador. Confira o diff do dev contra o contrato e então dispare o
      comando de usuário para ele: `orq falar dev-... "/{{JP}}:pr-open"`. Depois que
      o PR abrir, peça o self-review com a mensagem completa (devs com prompt antigo também
      obedecem): `orq falar dev-... "self-review: NÃO rode no seu contexto. Despache um subagent
