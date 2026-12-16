@@ -792,5 +792,21 @@ done
 for m in 'SPEC PRONTO' 'PERGUNTA:' 'PEDIDO DE OK:' 'PEDIDO DE LOGIN:' 'PRONTO PARA PR:' 'PRS ABERTOS'; do
   grep -qF -- "$m" "$SK" && ok "a skill trata o marcador $m" || nok "marcador $m na skill"
 done
+SEL="$(grep -o 'select:[^`]*' "$SK" | head -n1)"
+for x in mcp__ccd_session__start_session SendMessage mcp__ccd_session_mgmt__list_sessions \
+         mcp__ccd_session_mgmt__archive_session mcp__ccd_session_mgmt__set_session_title; do
+  echo ",${SEL#select:}," | grep -qF ",$x," && ok "o ToolSearch da skill carrega $x" || nok "$x fora do select: da skill"
+done
+grep -qF 'mcp__Claude_Browser__get_page_text' "$SK" && ok "a skill diz como carregar o navegador" || nok "navegador na skill"
+grep -qF 'inteiro entre `--- prompt ---` e `--- fim ---`' "$SK" && ok "prompt = o bloco inteiro do orq nova" || nok "prompt do start_session ambíguo"
+grep -qF '/jaguar-plus:pr-open' "$SK" && ok "a skill dá o pr-open do plugin antigo" || nok "pr-open antes do 0.47.0"
+grep -qF 'prefixo que o líder escreveu' "$SK" && nok "a skill supõe prefixo no marcador" || ok "a skill não supõe prefixo no marcador"
+grep -qF "<<'EOF'" "$SK" && ok "título passado por heredoc entre aspas" || nok "título sem heredoc"
+grep -qF 'gh pr list --state all --search' "$SK" && ok "busca de PRs inclui os fechados (L6)" || nok "gh pr list sem --state all"
+grep -q '^## Teste em STG' "$SK" && ok "nota de STG em seção própria" || nok "seção Teste em STG"
+sed -n '/^## Ao iniciar/,/^## Nova demanda/p' "$SK" | grep -qF 'list_sessions' && ok "ao iniciar, a skill olha list_sessions" || nok "list_sessions ao iniciar"
+grep -A1 -F '"como está X?"' "$SK" | grep -qF 'list_sessions' && ok "\"como está X?\" olha list_sessions" || nok "list_sessions no como está X"
+cod="62""99"
+grep -qF "$cod" "$SK" "$AQUI/run.sh" && nok "código de task real na skill ou nos testes" || ok "sem código de task real na skill e nos testes"
 
 if [ "$falhas" -eq 0 ]; then echo "tudo verde"; else echo "$falhas falha(s)"; exit 1; fi
