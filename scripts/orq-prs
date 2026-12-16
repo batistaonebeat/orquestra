@@ -235,7 +235,14 @@ echo '{}' > "$T/topo.json"
 for r in $repos; do
   nome="${r##*/}"; arq="$RAIZ/$nome/.claude/flow/topology.json"
   if [ -f "$arq" ] && jq -e . "$arq" >/dev/null 2>&1; then
-    jq --arg n "$nome" --slurpfile t "$arq" '. + {($n): ($t[0] | {hml, prod, migracao_automatica, migracao_paths, migracao_cmd})}' \
+    # chaves em português (até o plugin 0.47) ou em inglês (0.48: staging/production/automatic_migration/…)
+    jq --arg n "$nome" --slurpfile t "$arq" '. + {($n): ($t[0] | {
+        hml: (.hml // .staging),
+        prod: (.prod // .production),
+        migracao_automatica: (if has("migracao_automatica") then .migracao_automatica else .automatic_migration end),
+        migracao_paths: (.migracao_paths // .migration_paths),
+        migracao_cmd: (.migracao_cmd // (.migration_cmd | if . == null then null else {hml: .staging, prod: .production} end))
+      })}' \
       "$T/topo.json" > "$T/x"
   else
     jq --arg n "$nome" '. + {($n): null}' "$T/topo.json" > "$T/x"

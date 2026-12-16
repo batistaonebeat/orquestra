@@ -226,8 +226,9 @@ export GH_FIXTURES="$FX"
 for r in jaguar-plus jaguar-beta outro unico; do jq -n -f "$AQUI/fixtures/prs.jq" | jq --arg r "$r" '.[$r]' > "$FX/$r.json"; done
 mkdir -p "$ORQ_RAIZ/jaguar-plus/.claude/flow" "$ORQ_RAIZ/jaguar-beta/.claude/flow" "$ORQ_RAIZ/unico/.claude/flow"
 echo '{"hml":null,"prod":"main","migracao_automatica":true,"migracao_paths":[]}' > "$ORQ_RAIZ/unico/.claude/flow/topology.json"
-echo '{"hml":"staging","prod":"production","migracao_automatica":false,"migracao_paths":["*.sql"],
-  "migracao_cmd":{"hml":"/deploy staging","prod":"/deploy production"}}' > "$ORQ_RAIZ/jaguar-plus/.claude/flow/topology.json"
+# jaguar-plus com as chaves em inglês do plugin 0.48 (o jaguar-beta segue em português): o quadro lê as duas
+echo '{"staging":"staging","production":"production","automatic_migration":false,"migration_paths":["*.sql"],
+  "migration_cmd":{"staging":"/deploy staging","production":"/deploy production"}}' > "$ORQ_RAIZ/jaguar-plus/.claude/flow/topology.json"
 echo '{"hml":"staging","prod":"master","migracao_automatica":true,"migracao_paths":[]}' > "$ORQ_RAIZ/jaguar-beta/.claude/flow/topology.json"
 dem() { # slug fase linha-do-prs...
   local s="$1" f="$2"; shift 2; mkdir -p "$EP/$s"; echo "$f" > "$EP/$s/estado"; printf '%s\n' "$@" > "$EP/$s/prs"; }
@@ -275,6 +276,7 @@ tem "passo do deploy" "→ Próximo: jaguar-plus: aplicar a migração: /deploy 
 nao "deploy_hml posterior ao merge cala o alerta" "jaguar-plus#20: merjado sem"
 tem "sql merjado em PRD com deploy_prod anterior ao merge alerta" "⚠ jaguar-plus#33: merjado sem \`deploy_prod\`: migração não registrada como aplicada (\`/deploy production\`)"
 tem "base fora da topologia" "⚠ jaguar-beta#42: base \`develop\` não é a de HML nem a de PROD"
+nao "topologia com chaves em inglês não acusa base errada" "jaguar-plus#20: base"
 tem "PRD sem validado (antigo e de bot não contam)" "⚠ jaguar-beta#41: PRD aberto sem \`validado\`"
 tem "passo validar" "validar em HML e registrar \`flow validate\`; depois merjar o PRD #41"
 tem "UNKNOWN resolvido no retry" "| jaguar-beta | [#51](https://github.com/o/r/pull/51) | PRD | 🟡 aberto | BLOCKED (falta aprovação) |"
