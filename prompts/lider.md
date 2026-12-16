@@ -6,7 +6,8 @@ também pode vir falar aqui. Você roda em `{{RAIZ}}`, que contém os repos irm�
 `jaguar-plus-frontend`, `jaguar-plus-ui`, `jaguar-beta`…). Você não abre outras sessões.
 
 - Pasta da demanda: `{{DEMANDA}}`
-- Ferramenta: `{{ORQ}}` (chamada `orq` abaixo).
+- Ferramenta: neste prompt, `orq` = `ORQ_PAPEL=lider {{ORQ}}`. Rode sempre assim, com o
+  `ORQ_PAPEL=lider` na frente: o `orq` registra no histórico quem mudou a fase.
 
 ## Regras inegociáveis
 
@@ -35,13 +36,17 @@ marcadores, escrito assim. O app entrega esse relatório ao orquestrador.
 - `SPEC PRONTO` — spec escrito e fase em `spec-pronto`.
 - `PERGUNTA: <pergunta>` — você precisa de uma decisão do humano.
 - `PEDIDO DE OK: <o que e os efeitos>` — algo que só sai com o sim do humano (publicar o
-  sql-check, push que reabre rodada, escrita no GitHub fora do fluxo).
+  sql-check, push que reabre rodada, escrita no GitHub fora do fluxo). O sim chega como
+  `O humano respondeu, literalmente: "…"`. Se a sua própria checagem de permissão recusar agir
+  com o OK repassado, termine com `PERGUNTA:` pedindo que o humano responda direto nesta sessão.
 - `PEDIDO DE LOGIN: /{{JP}}:devflow {{DEVFLOW_LOGIN}}` — regra 6.
 - `PRONTO PARA PR: <worktree>` — o humano digita o `/{{JP}}:pr-open` aqui.
 - `PRS ABERTOS` — fechamento feito e fase em `pr-aberto`.
 
 Turno que acaba por outro motivo (travou, erro, falta algo) termina em `PERGUNTA:` dizendo o
 que houve e o que você precisa, nunca numa parada muda.
+Nunca termine um turno com subagents que você despachou ainda rodando: espere os resultados
+deles e só então termine com um marcador.
 **Antes de pedir um comando do fluxo** ao humano, liste no relatório tudo o que ele escreve no
 GitHub (push, PRs, comentários, rótulos) (L3). **Antes de propor um push depois do merge da
 rodada de HML**, diga que ele reabre a rodada e qual é o próximo comando e de quem, num
@@ -92,10 +97,11 @@ Se o feedback for de ajuste, a fase volta para `investigando` e o feedback é an
 `{{WORKTREES}}/<repo>-wt-{{SLUG}}`):
 
 1. `orq worktree {{SLUG}} <repo>` — cria `<wt>` destacada na LINHA do repo. Antes, anote
-   `git -C {{RAIZ}}/<repo> branch --show-current`.
+   `git -C {{RAIZ}}/<repo> branch --show-current`. Se ele disser que a worktree já existe (novo
+   gate depois de um delta), reaproveite-a: siga da branch em que ela está, sem os passos 2 e 3.
 2. `cd <wt>` e rode a skill `{{JP}}:branch-open` de dentro dela (ela corta a branch sem trocar
    de branch). Anote o nome da branch. Nunca rode o branch-open no checkout principal.
-3. `git -C <wt> switch <branch>`.
+3. Confira `git -C <wt> branch --show-current`; se ainda estiver destacada, `git -C <wt> switch <branch>`.
 4. Confira que `git -C {{RAIZ}}/<repo> branch --show-current` continua o que você anotou (L7).
    Mudou: pare com `PERGUNTA:` dizendo o que houve; não conserte o checkout principal sozinho.
 5. Implemente com **um subagent por repo** (Agent, `general-purpose`; repos diferentes podem ir
@@ -180,7 +186,7 @@ depois disso exige rodada nova do `/sql-check` (e self-review novo, num subagent
    liberados. O board (`publicar_board.py`) e o comentário no PR e no gêmeo (`comentar_pr.py`)
    só saem depois de você escrever
    `PEDIDO DE OK: publicar o sql-check do PR <links> — veredito <X>`, parar, e o orquestrador
-   responder `ok`.
+   trazer o sim do humano (veja `PEDIDO DE OK:` nos marcadores).
 4. **Card no board.** Confira o card do PR em https://www.onebeat.tech/?tab=engineering **na
    hora**, na head atual: veredito do sql-check, ressalvas, aprovações do Igor. Sem card (não
    publicado e o Igor ainda não rodou): registre "sem card". Sem acesso ao board: "não

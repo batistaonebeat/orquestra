@@ -78,6 +78,11 @@ for x in 'orq dev' 'orq esperar' 'orq falar' 'orq ler' 'herdr' 'PRONTO PARA TEST
   grep -qF "$x" "$PLD" && nok "o prompt do líder ainda cita '$x'" || ok "o prompt do líder não cita '$x'"
 done
 grep -q "{{" "$ESTADO/pivot/.prompt-lider.md" && nok "template sem placeholders" || ok "template sem placeholders"
+grep -qF "\`orq\` = \`ORQ_PAPEL=lider $HOME_ORQ/scripts/orq\`" "$PLD" && ok "o orq do líder leva ORQ_PAPEL=lider" || nok "ORQ_PAPEL=lider no prompt do líder"
+grep -qF "subagents que você despachou ainda rodando" "$PLD" && ok "líder não termina turno com subagent rodando" || nok "subagent rodando no prompt do líder"
+grep -qF "responda direto nesta sessão" "$PLD" && ok "OK repassado recusado vira PERGUNTA" || nok "OK repassado no prompt do líder"
+grep -qF "worktree já existe" "$PLD" && ok "re-gate reaproveita a worktree" || nok "worktree existente no prompt do líder"
+grep -qF "se ainda estiver destacada, \`git -C <wt> switch <branch>\`" "$PLD" && ok "líder confere a branch antes do switch" || nok "switch condicional no prompt do líder"
 deve_falhar "demanda duplicada" "já existe" "$ORQ" nova pivot "$T/brief.md"
 
 echo "estado e gate"
@@ -828,7 +833,7 @@ for m in 'SPEC PRONTO' 'PERGUNTA:' 'PEDIDO DE OK:' 'PEDIDO DE LOGIN:' 'PRONTO PA
   grep -qF -- "$m" "$SK" && ok "a skill trata o marcador $m" || nok "marcador $m na skill"
 done
 SEL="$(grep -o 'select:[^`]*' "$SK" | head -n1)"
-for x in mcp__ccd_session__start_session SendMessage mcp__ccd_session_mgmt__list_sessions \
+for x in mcp__ccd_session__start_session SendMessage ListAgents mcp__ccd_session_mgmt__list_sessions \
          mcp__ccd_session_mgmt__archive_session mcp__ccd_session_mgmt__set_session_title; do
   echo ",${SEL#select:}," | grep -qF ",$x," && ok "o ToolSearch da skill carrega $x" || nok "$x fora do select: da skill"
 done
@@ -846,6 +851,21 @@ grep -qF 'gh pr list --state all --search' "$SK" && ok "busca de PRs inclui os f
 grep -q '^## Teste em STG' "$SK" && ok "nota de STG em seção própria" || nok "seção Teste em STG"
 sed -n '/^## Ao iniciar/,/^## Nova demanda/p' "$SK" | grep -qF 'list_sessions' && ok "ao iniciar, a skill olha list_sessions" || nok "list_sessions ao iniciar"
 grep -A1 -F '"como está X?"' "$SK" | grep -qF 'list_sessions' && ok "\"como está X?\" olha list_sessions" || nok "list_sessions no como está X"
+grep -qF '`to` = o id' "$SK" && nok "a skill endereça o líder pelo id" || ok "a skill não endereça o líder pelo id"
+grep -qF 'como o `ListAgents` o mostra' "$SK" && ok "a skill endereça o líder pelo nome do ListAgents" || nok "SendMessage pelo nome na skill"
+grep -qF 'include_archived' "$SK" && sed -n '/^## Ao iniciar/,/^## Nova demanda/p' "$SK" | grep -qF '**sem** `linked`' \
+  && ok "vivo ou morto pela lista completa de sessões" || nok "list_sessions sem linked na skill"
+grep '^| outro texto' "$SK" | grep -qF 'no máximo uma vez por turno' && ok "sem marcador: pergunta ao líder uma vez por turno" || nok "linha sem marcador"
+grep '^| `PEDIDO DE OK' "$SK" | grep -qF 'O humano respondeu, literalmente: "<palavras dele>"' && ok "OK repassado literal" || nok "OK literal na skill"
+grep '^| `PRONTO PARA PR' "$SK" | grep -qF 'MUDOU' && ok "pr-open barrado com spec MUDOU" || nok "MUDOU na linha do PRONTO PARA PR"
+grep -qF 'mkdir -p "$D"' "$SK" && ok "a skill cria a pasta das demandas" || nok "mkdir -p na skill"
+grep -F 'rm -f "$D/.brief' "$SK" | grep -qvF '&& rm -f' && nok "rm do brief sem &&" || ok "rm do brief só com sucesso"
+grep -qF 'investigando "$(cat "$D/.feedback-<slug>")"' "$SK" && ok "feedback do gate por arquivo" || nok "feedback do gate por arquivo"
+grep -qF 'nota <slug> "$(cat "$D/.nota-<slug>")"' "$SK" && ok "orq nota por arquivo" || nok "orq nota por arquivo"
+grep -qF 'sem aspas nem espaços' "$SK" && ok "a skill confere a url do card" || nok "conferência do --card"
+grep -qF 'tail -n 5' "$SK" && ok "re-gate mostra o delta do histórico" || nok "tail do histórico no gate"
+grep -qF ': sem sessão`' "$SK" && ok "a skill trata 'sem sessão'" || nok "'sem sessão' na skill"
+grep -qF 'título dela' "$SK" && ok "título #código vai para o líder" || nok "título do orquestrador na skill"
 cod="62""99"
 grep -qF "$cod" "$SK" "$AQUI/run.sh" && nok "código de task real na skill ou nos testes" || ok "sem código de task real na skill e nos testes"
 
