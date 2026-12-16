@@ -799,7 +799,12 @@ for x in mcp__ccd_session__start_session SendMessage mcp__ccd_session_mgmt__list
 done
 grep -qF 'mcp__Claude_Browser__get_page_text' "$SK" && ok "a skill diz como carregar o navegador" || nok "navegador na skill"
 grep -qF 'inteiro entre `--- prompt ---` e `--- fim ---`' "$SK" && ok "prompt = o bloco inteiro do orq nova" || nok "prompt do start_session ambíguo"
-grep -qF '/jaguar-plus:pr-open' "$SK" && ok "a skill dá o pr-open do plugin antigo" || nok "pr-open antes do 0.47.0"
+grep '^| `PRONTO PARA PR' "$SK" | grep -qF 'demandas/<slug>/.prompt-lider.md' \
+  && ok "pr-open: a skill manda ler o .prompt-lider.md da demanda" || nok "pr-open sem apontar o .prompt-lider.md"
+grep -qF 'antes do plugin 0.47.0' "$SK" && nok "a skill pede para avaliar a versão do plugin" || ok "a skill não pede para avaliar a versão do plugin"
+grep 'scripts/orq" nova <slug>' "$SK" | grep -qvF -- '--card' && ok "a skill tem o orq nova sem card" || nok "orq nova sem card na skill"
+grep 'scripts/orq" nova <slug>' "$SK" | grep -qF -- "--card '<url>' --titulo" && ok "a skill tem o orq nova com card e título" || nok "orq nova com card na skill"
+grep -qF 'num só comando' "$SK" && nok "a skill ainda diz 'num só comando'" || ok "a skill não diz 'num só comando'"
 grep -qF 'prefixo que o líder escreveu' "$SK" && nok "a skill supõe prefixo no marcador" || ok "a skill não supõe prefixo no marcador"
 grep -qF "<<'EOF'" "$SK" && ok "título passado por heredoc entre aspas" || nok "título sem heredoc"
 grep -qF 'gh pr list --state all --search' "$SK" && ok "busca de PRs inclui os fechados (L6)" || nok "gh pr list sem --state all"

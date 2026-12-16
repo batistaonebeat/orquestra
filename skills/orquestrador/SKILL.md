@@ -52,8 +52,9 @@ outra sessão ou por evento automático.
 2. Escreva o brief (objetivo, contexto, repos prováveis, restrições, o que o usuário disse
    literalmente) em `~/dev/.orquestra/demandas/.brief-<slug>.md`. Conteúdo de task nunca vai para
    o repo, o scratchpad, corpo de PR ou artefato publicado.
-3. `orq nova`. O título pode ter `"`, `$` e crases: grave-o com heredoc entre aspas simples e
-   passe por arquivo, num só comando (sem card: sem `--card` nem `--titulo`):
+3. `orq nova`, num destes dois blocos.
+   **Com card:** o título pode ter `"`, `$` e crases; grave-o com heredoc entre aspas simples e
+   passe por arquivo:
    ```bash
    D=~/dev/.orquestra/demandas
    cat > "$D/.titulo-<slug>" <<'EOF'
@@ -61,6 +62,12 @@ outra sessão ou por evento automático.
    EOF
    "${CLAUDE_PLUGIN_ROOT}/scripts/orq" nova <slug> "$D/.brief-<slug>.md" --card '<url>' --titulo "$(cat "$D/.titulo-<slug>")"
    rm -f "$D/.brief-<slug>.md" "$D/.titulo-<slug>"
+   ```
+   **Sem card** (sem `--card` nem `--titulo`; o título passa a ser o slug):
+   ```bash
+   D=~/dev/.orquestra/demandas
+   "${CLAUDE_PLUGIN_ROOT}/scripts/orq" nova <slug> "$D/.brief-<slug>.md"
+   rm -f "$D/.brief-<slug>.md"
    ```
    Ele imprime `titulo: …` e o prompt entre `--- prompt ---` e `--- fim ---` (o `orq` guardou o
    brief e o título na demanda).
@@ -87,7 +94,7 @@ arquivos da demanda antes de agir. A cada retomada, rode também `list_sessions`
 | `PERGUNTA: …` | Leve ao usuário como veio, com o link. A resposta dele vai ao líder por `SendMessage`, fiel. Não responda por ele. |
 | `PEDIDO DE OK: …` | Leve ao usuário a **lista inteira de efeitos**: tudo o que escreve no GitHub (L3) e, se for push depois do merge da rodada de HML, que reabre a rodada, o próximo comando e de quem (L1). Faltou algo: devolva ao líder antes. Só mande `ok` com um sim explícito do usuário para aquele pedido; um não vai ao líder como recusa, nas palavras do usuário. |
 | `PEDIDO DE LOGIN: /…:devflow …` | O login no Dev-flow é do usuário: peça que ele rode o comando citado. Feito, `SendMessage` "login feito, pode seguir". |
-| `PRONTO PARA PR: <worktree>` | `orq status <slug>` tem de estar em `implementando` (senão, pergunte ao líder). Diga ao usuário: "abra [#código Título](#<local_id>) e digite `/jp:pr-open` lá" (antes do plugin 0.47.0 o comando é `/jaguar-plus:pr-open`; o certo está no `.prompt-lider.md` da demanda), com a lista do que o comando escreve no GitHub (L3). Você não roda o comando e mandá-lo por mensagem não o dispara. |
+| `PRONTO PARA PR: <worktree>` | `orq status <slug>` tem de estar em `implementando` (senão, pergunte ao líder). Leia `~/dev/.orquestra/demandas/<slug>/.prompt-lider.md` e peça ao usuário o comando de pr-open que ele traz (hoje `/jp:pr-open`): "abra [#código Título](#<local_id>) e digite `<o comando>` lá", com a lista do que o comando escreve no GitHub (L3). Você não roda o comando e mandá-lo por mensagem não o dispara. |
 | `PRS ABERTOS` | `orq status <slug>` tem de estar em `pr-aberto` (senão, pergunte ao líder). Mostre os links, a ordem de merge, o veredito do self-review e o que validar. O self-review roda num **subagent novo**; se o líder rodou no próprio contexto, devolva. |
 | outro texto, ou nada | Nunca suponha que acabou: leia `orq status <slug>` e os arquivos; na dúvida, pergunte ao líder por `SendMessage` onde ele está e lembre que todo turno termina com um marcador. |
 | líder com `state: "needs_input"` no `list_sessions` | Avise o usuário com o link: uma permissão ou pergunta espera por ele lá, e ele responde na sessão do líder. **Nunca decida permissões sozinho.** |
