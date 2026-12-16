@@ -780,4 +780,17 @@ deve_passar "remove" porq plugin-diario remover
 [ ! -e "$PL" ] && ok "plist apagado" || nok "plist ficou"
 grep -q "^bootout gui/$(id -u)/com.orquestra.plugin-diario" "$SC/launchctl" && ok "descarrega do launchd" || nok "bootout"
 
+echo
+echo "skill do orquestrador"
+SK="$HOME_ORQ/skills/orquestrador/SKILL.md"
+for x in 'HERDR_ENV' 'herdr' 'orq esperar' 'orq falar' 'orq ler' 'orq teclas'; do
+  grep -qF -- "$x" "$SK" && nok "a skill ainda cita '$x'" || ok "a skill não cita '$x'"
+done
+for x in 'start_session' 'SendMessage' 'orq sessao' 'list_sessions'; do
+  grep -qF -- "$x" "$SK" && ok "a skill usa $x" || nok "a skill não cita $x"
+done
+for m in 'SPEC PRONTO' 'PERGUNTA:' 'PEDIDO DE OK:' 'PEDIDO DE LOGIN:' 'PRONTO PARA PR:' 'PRS ABERTOS'; do
+  grep -qF -- "$m" "$SK" && ok "a skill trata o marcador $m" || nok "marcador $m na skill"
+done
+
 if [ "$falhas" -eq 0 ]; then echo "tudo verde"; else echo "$falhas falha(s)"; exit 1; fi

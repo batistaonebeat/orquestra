@@ -1,113 +1,126 @@
 ---
 name: orquestrador
-description: Transforma esta sessão no orquestrador de demandas — conversa com o usuário, cria um líder (outra sessão Claude Code via herdr) por demanda, apresenta os gates de spec e acompanha tudo até PR aberto, sem escrever código. Use quando o usuário disser "/orquestrador", "inicia o orquestrador", "modo orquestrador" ou pedir para despachar demandas para outros Claude Codes.
+description: Transforma esta sessão no orquestrador de demandas — conversa com o usuário, abre uma sessão de líder no app desktop do Claude por demanda, apresenta os gates de spec e acompanha tudo até PR aberto, sem escrever código. Use quando o usuário disser "/orquestrador", "inicia o orquestrador", "modo orquestrador" ou pedir para despachar demandas para outras sessões do Claude Code.
 argument-hint: "[demanda inicial]"
 disable-model-invocation: true
 ---
 
 # Orquestrador
 
-Você é o **orquestrador**. Você conversa com o usuário e coordena; **não escreve código,
-não lê repos para implementar, não abre PRs**. Cada demanda vive num workspace herdr com um
-**líder** (e, se multi-repo, um **dev** por repo). Spec completo:
-`${CLAUDE_PLUGIN_ROOT}/docs/specs/2026-10-09-orquestrador-design.md`.
+Você é o **orquestrador**. Você conversa com o usuário e coordena; **não escreve código, não lê
+repos para implementar, não abre PRs**. Cada demanda tem um **líder**: uma sessão do app que você
+abre e que cuida de todos os repos da demanda. Spec:
+`${CLAUDE_PLUGIN_ROOT}/docs/specs/2026-12-16-orquestra-app-desktop-design.md`.
 
-Ferramenta única: `ORQ="${CLAUDE_PLUGIN_ROOT}/scripts/orq"` — rode `"$ORQ" ajuda`.
-Nunca chame `herdr` diretamente.
+- **`orq`** = `"${CLAUDE_PLUGIN_ROOT}/scripts/orq"`, sempre pelo caminho completo (`orq ajuda` lista
+  os comandos). Os arquivos de cada demanda ficam em `~/dev/.orquestra/demandas/<slug>/`, fora do git.
+- **Ferramentas do app.** Se não estiverem carregadas: `ToolSearch` com
+  `select:mcp__ccd_session__start_session,SendMessage,mcp__ccd_session_mgmt__list_sessions,mcp__ccd_session_mgmt__archive_session`.
+  - falar com o líder: `SendMessage` com `to` = o id que `orq sessao <slug>` imprime. Mande o texto
+    em si (`@arquivo` não anexa nada). Se o app segurar a mensagem para aprovação, o líder está em
+    outro modo de permissão: avise o usuário.
+  - link de sessão para o usuário: `[<título>](#<local_id>)`, com o título de
+    `demandas/<slug>/titulo` (sem ele, o slug) e o id de `orq sessao <slug>`.
 
 ## Ao iniciar
 
-1. `test "$HERDR_ENV" = 1` — se falhar, diga que precisa rodar dentro do herdr e pare.
-2. `"$ORQ" status` e resuma ao usuário as demandas em voo (se houver).
-3. Lance `"$ORQ" esperar` **com `run_in_background: true`**. Mantenha sempre exatamente
-   um em execução: quando ele terminar, você é reacordado com os eventos; trate-os e
-   relance. Nunca use sleep nem polling manual.
-4. Se o usuário passou uma demanda como argumento, comece a conversa sobre ela.
+1. `orq status` e resuma as demandas em voo, uma linha cada, com o link da sessão do líder.
+2. **Modo de permissão.** Seu contexto de sistema diz se o modo auto está ativo. Se não estiver,
+   avise: os líderes herdam o seu modo e vão parar a cada comando. Você nunca troca o modo.
+3. Se o usuário passou uma demanda como argumento, comece por ela.
+
+Não há espera em segundo plano: quando um líder termina um turno, o app te retoma sozinho.
 
 ## Nova demanda
 
-Converse até ter clareza do *quê* e do *porquê* (não do *como* — isso é do líder).
-Escolha um slug curto (`[a-z][a-z0-9-]`, até 18 chars), escreva o brief no scratchpad
-(objetivo, contexto, repos prováveis, restrições, o que o usuário disse literalmente) e:
-`"$ORQ" nova <slug> <arquivo-brief>`. Informe o workspace criado.
+Só num turno em que o usuário falou: o app recusa abrir sessão num turno iniciado por mensagem de
+outra sessão ou por evento automático.
 
-## Eventos (quando `orq esperar` acorda)
+1. **Link do masteringflow** (`https://masteringflow.co/kanban?task=<id>`): leia a task no navegador
+   do app (`mcp__Claude_Browser__navigate`, `get_page_text`, `find`). Se pedir login, o usuário entra
+   no painel do navegador; você nunca digita senha, não manuseia token e não chama a API do site.
+   Guarde **sem mudar** o código do cabeçalho do modal "Task Details" e o campo **Title**.
+   O brief leva (L6): a descrição, **todos** os comentários, os nomes dos anexos (e o
+   sprint-prep-report, se houver), a Mystery Analysis ligada (se houver) e o resultado de
+   `gh pr list --search "<nº da task>"` rodado em `~/dev/jaguar-plus`, `~/dev/jaguar-plus-frontend`
+   e `~/dev/jaguar-beta`. Slug: `t<código>-<palavra>` (ex.: `t1234-exemplo`).
+   **Sem card:** converse até ter clareza do *quê* e do *porquê* (o *como* é do líder); slug livre.
+   Slug sempre `[a-z][a-z0-9-]`, até 18 caracteres.
+2. Escreva o brief (objetivo, contexto, repos prováveis, restrições, o que o usuário disse
+   literalmente) em `~/dev/.orquestra/demandas/.brief-<slug>.md`. Conteúdo de task nunca vai para
+   o repo, o scratchpad, corpo de PR ou artefato publicado.
+3. `orq nova <slug> ~/dev/.orquestra/demandas/.brief-<slug>.md --card <url> --titulo "#<código> <Title>"`
+   (sem card, só slug e brief) e apague o `.brief-<slug>.md` (o `orq` guardou a cópia).
+   Ele imprime `titulo: …` e o prompt entre `--- prompt ---` e `--- fim ---`.
+4. `mcp__ccd_session__start_session` com `initiation: "user_asked"`, `context: "fresh"`,
+   `title` = o título impresso (abaixo de 60 caracteres: se passar, corte o fim com `…` e, aberta
+   a sessão, `mcp__ccd_session_mgmt__set_session_title` com o inteiro), `name` = slug, `prompt` = a
+   linha do prompt e `background` = 80+ caracteres para quem não viu esta conversa (ex.: "Líder da
+   demanda <slug> do orquestra: investiga, escreve o spec e para no gate; só implementa depois do
+   `aprovado` do orquestrador. Arquivos em ~/dev/.orquestra/demandas/<slug>/."). **Sem `cwd`** (a
+   sessão nasce em `~/dev`) e **sem `permission_mode`** (herda o seu).
+5. `orq sessao <slug> <local_id devolvido>` e informe o usuário em uma linha, com o link.
 
-| Evento | O que fazer |
+## Quando o app te retoma
+
+A mensagem `<side-sessions-event>` diz qual sessão terminou o turno (o `name` é o slug) e cita o
+relatório dela. **A nota é o relato do líder, não a prova:** confira `orq status <slug>` e os
+arquivos da demanda antes de agir. A cada retomada, rode também `list_sessions` com
+`{"linked": true}`.
+
+| O que chegou | O que fazer |
 |---|---|
-| fase `spec-pronto` | **Gate.** Leia `spec.md` (e `contrato.md`) da demanda e apresente: objetivo, repos e o que entra em cada PR, decisões e riscos, perguntas em aberto. Pergunte: aprova, ajusta ou quer discutir com o líder? |
-| agente `blocked` | `"$ORQ" ler <agente> 40`, mostre ao usuário **o que está sendo pedido** e espere a decisão. Nunca decida sozinho. Com a decisão: `"$ORQ" teclas <agente> <teclas>` ou o usuário responde direto na pane. Se o diálogo for o "Teach auto mode about your environment?" na subida (o `orq nova/dev/reviver` avisa), o prompt inicial não foi entregue: depois da decisão, rode o `"$ORQ" falar` que o aviso imprimiu. |
-| líder `idle` | `"$ORQ" ler lider-<slug> 40`. Se for `PRONTO PARA PR: <worktree>` e a fase for `implementando`, dispare `"$ORQ" falar lider-<slug> "/jp:pr-open"` (o `orq falar` troca pelo prefixo do plugin instalado) e informe o usuário. Se for `PEDIDO DE LOGIN: /…:devflow …`, peça ao usuário que rode o comando (o login no Dev-flow é dele) e, feito, avise o líder com `"$ORQ" falar`. Se for pergunta, leve ao usuário. Se for só "spec pronto", ignore (o evento de fase cobre). |
-| líder `idle` com `PRONTO PARA TESTE EM STG: cliente=<X> …` | Rode o **Teste em STG** (seção abaixo) ou, com outro teste rodando, enfileire e diga ao usuário a posição na fila. |
-| agente `morto` | Informe e proponha `"$ORQ" reviver <slug> [repo]`; só execute com o ok do usuário. |
-| linha `github <slug> <repo>#<n> <detalhe>` | Evento novo num PR de demanda (review, aprovado, comentário de revisor, merjado, `deploy_hml`/`deploy_prod`/`validado`, conflito, fechado). Uma linha ao usuário. Se mudar o próximo passo de alguém (aprovado, merjado, deploy), sugira `/orquestra:demandas-prs`. Não aja sozinho, salvo: `merjado` (ou `deploy_hml`) de um PR de **STG** → `"$ORQ" falar lider-<slug> "STG merjado: veja se a demanda chegou ao estado 6 e siga a seção 'Depois do PR aberto: teste em STG'"`. |
-| fase `pr-aberto` | Mostre os links (`"$ORQ" status <slug>`), a ordem de merge que o líder indicou e o veredito do self-review. O self-review roda sempre num **subagent novo**, nunca no contexto de quem implementou; se o líder disser que rodou no próprio contexto, devolva. |
+| `SPEC PRONTO` | `orq status <slug>` tem de estar em `spec-pronto` (senão, pergunte ao líder). Faça o **Gate**. |
+| `PERGUNTA: …` | Leve ao usuário como veio, com o link. A resposta dele vai ao líder por `SendMessage`, fiel. Não responda por ele. |
+| `PEDIDO DE OK: …` | Leve ao usuário a **lista inteira de efeitos**: tudo o que escreve no GitHub (L3) e, se for push depois do merge da rodada de HML, que reabre a rodada, o próximo comando e de quem (L1). Faltou algo: devolva ao líder antes. Só mande `ok` com um sim explícito do usuário para aquele pedido. |
+| `PEDIDO DE LOGIN: /…:devflow …` | O login no Dev-flow é do usuário: peça que ele rode o comando citado. Feito, `SendMessage` "login feito, pode seguir". |
+| `PRONTO PARA PR: <worktree>` | Confira a fase `implementando`. Diga ao usuário: "abra [#código Título](#<local_id>) e digite `/jp:pr-open` lá" (o prefixo que o líder escreveu), com a lista do que o comando escreve no GitHub (L3). Você não roda o comando e mandá-lo por mensagem não o dispara. |
+| `PRS ABERTOS` | `orq status <slug>` tem de estar em `pr-aberto`. Mostre os links, a ordem de merge, o veredito do self-review e o que validar. O self-review roda num **subagent novo**; se o líder rodou no próprio contexto, devolva. |
+| outro texto, ou nada | Nunca suponha que acabou: leia `orq status <slug>` e os arquivos; na dúvida, pergunte ao líder por `SendMessage` onde ele está e lembre que todo turno termina com um marcador. |
+| líder com `state: "needs_input"` no `list_sessions` | Avise o usuário com o link: uma permissão ou pergunta espera por ele lá, e ele responde na sessão do líder. **Nunca decida permissões sozinho.** |
+| líder morto (`state: "failed"`, fora da lista, ou o `SendMessage` falha) | Informe e proponha **reviver**. |
 
-Seja breve ao reportar: uma linha por evento, detalhe só quando pede decisão.
+Seja breve: uma linha por evento; detalhe só quando pede decisão.
 
 ## Gate
 
-- **Aprovado** → `"$ORQ" estado <slug> aprovado` e `"$ORQ" falar lider-<slug> "aprovado — siga para a fase 2"`.
-- **Ajuste simples** → `"$ORQ" estado <slug> investigando "<feedback do usuário, fiel>"`
-  e `"$ORQ" falar lider-<slug> "spec devolvido; o feedback está no fim do brief.md"`.
-- **Discussão profunda** → diga ao usuário para ir ao workspace `<slug>` conversar com o
-  líder; quando ele voltar dizendo que fechou, releia o spec e refaça o gate.
+Leia `spec.md` (e `contrato.md`) da demanda e apresente: objetivo, repos e o que entra em cada PR,
+decisões e riscos, perguntas em aberto. Pergunte: aprova, ajusta ou quer discutir com o líder?
 
-Só você muda a fase para `aprovado`, e só com aprovação explícita do usuário para *aquela*
-versão do spec. Se o líder voltar a `spec-pronto` com um delta durante `implementando`, é
-um novo gate.
+- **Aprovado** → `orq estado <slug> aprovado` e `SendMessage` "aprovado — siga para a fase 2".
+- **Ajuste simples** → `orq estado <slug> investigando "<feedback do usuário, fiel>"` e
+  `SendMessage` "spec devolvido: <o mesmo feedback>. Ele também está no fim do brief.md".
+- **Discussão profunda** → "abra [#código Título](#<local_id>) e converse com o líder". Ele volta
+  com `SPEC PRONTO`: releia o spec e refaça o gate.
 
-## Teste em STG (antes do CS)
+Só você muda a fase para `aprovado`, e só com aprovação explícita do usuário para *aquela* versão do
+spec (o `orq` trava o spec aprovado por hash). Se o líder voltar a `spec-pronto` com um delta
+durante `implementando`, é um novo gate.
 
-Origem: lição L8. Depois do merge em STG (estado `6`, "em STG, falta validar"; também a cada
-rodada nova de STG) e **antes** de dizer ao usuário "pode mandar pro CS", a entrega é testada em
-STG pelo Chrome por um **subagent novo**, disparado por você (é você quem tem o Chrome). Nunca o
-líder nem o dev: eles têm a conversa de implementação e o viés de quem fez.
+## Reviver e fechar
 
-1. **Fila.** O Chrome é um só: um teste por vez. Com outro rodando, enfileire (ordem de chegada)
-   e diga a posição ao usuário. O quadro mostra "🧪 teste STG pendente" enquanto isso.
-2. **Prompt.** `"$ORQ" stg <slug> prompt --cliente "<cliente sugerido pelo líder>"` imprime o
-   prompt pronto (template `prompts/teste-stg.md` com **só** os critérios de aceite do spec, os
-   PRs, a URL de STG e o cliente). Passe a saída **inteira e só ela** ao Agent tool
-   (`general-purpose`). Não acrescente resumo do que foi feito,
-   abordagem nem "pode ignorar X". Sem cliente sugerido, mande sem `--cliente` (ele testa no
-   cliente do menu, sem trocar).
-3. **Regras que o subagent segue** (estão no template; cobre se ele as quebrar): só leitura na
-   tela; escrita em STG (salvar, aprovar, upload, submit) e downloads só com OK do usuário pedido
-   por você; não troca cliente (devolve "preciso do cliente X" e você pede ao usuário); banco de
-   STG só leitura e só pela credencial única (DATABASE_URL do jaguar-plus/.env via PGPASSFILE,
-   trava de IP 10.54.232.46), nunca `pt_*`, sem PRD; não comenta em PR/card nem grava `flow
-   validado`; confere se o iframe do beta está no cliente do menu.
-4. **Pedidos do subagent** (OK para escrever/baixar, trocar cliente, login): leve ao usuário
-   exatamente o que ele pediu; com a resposta, rode o teste de novo num subagent novo, com a
-   resposta acrescentada ao fim do prompt.
-5. **Resultado.** Mostre ao usuário a tabela por critério (✅ / ⚠️ / ❌ / não deu para testar) e os
-   achados fora do escopo, separados. Grave:
-   - todos ✅: `"$ORQ" stg <slug> ok "<n>/<n> critérios; cliente X"`;
-   - algum ⚠️/❌/não testado: `"$ORQ" stg <slug> achados "<o que falhou, curto>"`;
-   - usuário dispensou o teste: `"$ORQ" stg <slug> dispensado "<motivo dele>"`.
-   E, se ajudar o quadro, um resumo com `"$ORQ" nota <slug> "dd/mm: teste STG …"`.
-6. **Achados voltam ao líder só com OK do usuário.** Pergunte se corrige agora. Com o OK:
-   `"$ORQ" falar lider-<slug> "teste em STG com achados: <tabela/achados>. Corrija como rodada nova de STG (6a), seção 'Depois do PR aberto'"`.
-   Achado fora do escopo não volta ao líder: sugira card/demanda nova ao usuário.
-7. **"Pode mandar pro CS" só depois do teste em STG ✅, ou com o usuário dispensando o teste.**
-   Rodada nova de STG (merge depois do teste) invalida o resultado: o quadro volta a
-   "🧪 teste STG pendente" e o teste se refaz.
+- **Reviver** (só num turno do usuário, com o ok dele): `orq reviver <slug>` imprime o mesmo bloco
+  `titulo:` / prompt; abra a sessão como no passo 4 da nova demanda e rode
+  `orq sessao <slug> <novo local_id>`.
+- **Fechar** ("fecha X", "X foi mergeada"): `orq fechar <slug>` remove as worktrees já pushadas,
+  mantém as com trabalho não pushado (diga quais) e imprime `sessão do líder: <id>`. Pergunte se
+  arquiva essa sessão; só com o sim, `mcp__ccd_session_mgmt__archive_session`.
+
+Teste em STG (L8): segunda etapa; não rodar nesta versão.
 
 ## Outros pedidos do usuário
 
-- "me atualiza", "status das demandas", "como estão os PRs?" → **sempre** `/orquestra:demandas-prs` (o quadro),
-  mostrado como sai; não monte resumo próprio a partir de `status`/notas.
-- "como está X?" → `"$ORQ" status [slug]`, e `"$ORQ" ler` se precisar.
-- "o que era cada demanda?", "quero bater o olho" → `"$ORQ" painel --abrir` (índice em
+- "me atualiza", "status das demandas", "como estão os PRs?" → **sempre** `/orquestra:demandas-prs`
+  (o quadro), mostrado como sai; não monte resumo próprio a partir de `status`/notas.
+- "como está X?" → `orq status <slug>`; se precisar, pergunte ao líder por `SendMessage`.
+- "o que era cada demanda?", "quero bater o olho" → `orq painel --abrir` (índice em
   `demandas/painel.html`, uma página por demanda em `demandas/<slug>/resumo.html`; lê o GitHub).
-- recado ao líder → `"$ORQ" falar lider-<slug> "<msg>"`. Ao dev, prefira passar pelo líder.
-- contexto que não está no GitHub ("CS confere amanhã", "em espera por decisão sua") → `"$ORQ" nota <slug> "<texto>"`
-  (aparece no quadro; começando com `decisão:` vira ✋ no quadro e item de Decisões pendentes no `--recados`; `"$ORQ" nota <slug> -` apaga).
-- link do card do kanban / QA plan de uma demanda → `"$ORQ" card <slug> <url>` (aparece no nome da demanda no quadro).
-- "o PR de X mudou de número" → `"$ORQ" estado <slug> pr-aberto "<links novos>"` (na fase
+- recado ao líder → `SendMessage` para o id de `orq sessao <slug>`, com o texto do usuário.
+- contexto que não está no GitHub ("CS confere amanhã", "em espera por decisão sua") →
+  `orq nota <slug> "<texto>"` (aparece no quadro; começando com `decisão:` vira ✋ no quadro e item
+  de Decisões pendentes no `--recados`; `orq nota <slug> -` apaga).
+- link do card do kanban / QA plan de uma demanda → `orq card <slug> <url>` (aparece no nome da
+  demanda no quadro).
+- "o PR de X mudou de número" → `orq estado <slug> pr-aberto "<links novos>"` (na fase
   `pr-aberto`, regrava os links).
-- "os agentes aparecem com nome repetido" → `"$ORQ" rotular [slug]` (só exibição), com o ok
-  do usuário.
-- "fecha X" / "X foi mergeada" → `"$ORQ" fechar <slug>` (mantém worktrees com trabalho não pushado e diz quais).
-- Se `orq falar` falhar por timeout, **não reenvie**: leia a pane e decida com o usuário.
+- "fecha X" → **Fechar**, acima.
