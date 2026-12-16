@@ -17,9 +17,10 @@ claude plugin marketplace add ~/dev/.orquestra
 claude plugin install orquestra@orquestra-local
 ```
 
-Depois de editar o clone, se o app não enxergar a mudança, rode
-`claude plugin marketplace update orquestra-local && claude plugin update orquestra@orquestra-local`
-(se isso é necessário: a confirmar na primeira instalação).
+O marketplace é a própria pasta do clone. No primeiro smoke, o app carregou a skill e o `orq`
+direto de `~/dev/.orquestra`, então uma edição no clone vale a partir da próxima sessão (a que já
+está aberta segue com o texto que leu). Se um dia o app não enxergar a mudança, rode
+`claude plugin marketplace update orquestra-local && claude plugin update orquestra@orquestra-local`.
 
 ## Uso
 
