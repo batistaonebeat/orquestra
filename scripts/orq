@@ -230,6 +230,28 @@ TRANSICOES="nova>investigando:* investigando>spec-pronto:* spec-pronto>aprovado:
 spec-pronto>investigando:orquestrador aprovado>implementando:* implementando>spec-pronto:*
 implementando>pr-aberto:* pr-aberto>pr-aberto:*"
 
+# hash do spec (e do contrato, se houver) gravado ao aprovar; a sessão não
+# carrega papel, então a aprovação vale para este conteúdo exato
+gravar_aprovado() {
+  local d="$1" f
+  : > "$d/aprovado"
+  for f in spec.md contrato.md; do
+    [ -f "$d/$f" ] || continue
+    echo "$f $(shasum -a 256 < "$d/$f" | cut -d' ' -f1)" >> "$d/aprovado"
+  done
+}
+
+conferir_aprovado() {
+  local slug="$1" d f h
+  d="$(dir_demanda "$slug")"
+  [ -s "$d/aprovado" ] || die "'$slug' não tem o arquivo aprovado: volte com orq estado $slug spec-pronto \"<delta>\" e passe pelo gate de novo"
+  while read -r f h; do
+    [ -n "$f" ] || continue
+    [ "$(shasum -a 256 < "$d/$f" 2>/dev/null | cut -d' ' -f1)" = "$h" ] \
+      || die "o spec mudou depois da aprovação ($f): volte com orq estado $slug spec-pronto \"<delta>\" e passe pelo gate de novo"
+  done < "$d/aprovado"
+}
+
 cmd_estado() {
   [ $# -ge 2 ] || die "uso: orq estado <slug> <fase> [nota]"
   local slug="$1" para="$2" nota="${3:-}" d de t ok=""
@@ -250,6 +272,9 @@ cmd_estado() {
     validas="$(for t in $TRANSICOES; do echo "${t%%:*}"; done | grep "^$de>" | tr '\n' ' ')"
     die "transição $de -> $para inválida para '$slug'. Válidas a partir de $de: ${validas:-nenhuma}"
   fi
+  case "$de>$para" in
+    "aprovado>implementando"|"implementando>pr-aberto") conferir_aprovado "$slug" ;;
+  esac
   case "$para" in
     spec-pronto)
       [ -s "$d/spec.md" ] || die "spec-pronto exige $d/spec.md"
@@ -259,6 +284,7 @@ cmd_estado() {
         [ -n "$nota" ] || die "devolver o spec exige nota com o feedback"
         printf '\n## Feedback do gate (%s)\n\n%s\n' "$(date '+%Y-%m-%d %H:%M')" "$nota" >> "$d/brief.md"
       fi ;;
+    aprovado) gravar_aprovado "$d" ;;
     pr-aberto)
       # pr-aberto -> pr-aberto regrava os links (PR que mudou de número)
       echo "$nota" | grep -q 'https://' || die "pr-aberto exige os links dos PRs na nota"

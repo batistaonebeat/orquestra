@@ -82,6 +82,11 @@ deve_passar "devolver com feedback" "$ORQ" estado pivot investigando "trocar a c
 grep -q "trocar a coluna X" "$ESTADO/pivot/brief.md" && ok "feedback anexado ao brief" || nok "feedback no brief"
 env ORQ_PAPEL=lider "$ORQ" estado pivot spec-pronto >/dev/null
 deve_passar "orquestrador aprova" "$ORQ" estado pivot aprovado
+[ -s "$ESTADO/pivot/aprovado" ] && grep -q "^spec.md [0-9a-f]\{64\}$" "$ESTADO/pivot/aprovado" && ok "aprovado grava o hash" || nok "hash do aprovado"
+echo "mudança" >> "$ESTADO/pivot/spec.md"
+deve_falhar "spec mudado barra implementando" "mudou depois da aprovação" "$ORQ" estado pivot implementando
+sed -i '' '$d' "$ESTADO/pivot/spec.md" 2>/dev/null || sed -i '$d' "$ESTADO/pivot/spec.md"
+deve_passar "spec igual libera implementando" "$ORQ" estado pivot implementando
 
 echo "dev"
 novo_repo jaguar-plus-frontend feat/pivot
@@ -168,10 +173,15 @@ grep -q '`jp:branch-open`' "$PL" && grep -q "devflow login" "$PL" && ! grep -q "
   && ok "0.47.0: prompt do líder com /jp: e devflow login" || nok "prompt do líder no 0.47.0"
 
 echo "pr-aberto e fechar"
+echo "mudança" >> "$ESTADO/pivot/spec.md"
+deve_falhar "spec mudado barra pr-aberto" "mudou depois da aprovação" env ORQ_PAPEL=lider "$ORQ" estado pivot pr-aberto "https://github.com/x/y/pull/1"
+sed -i '' '$d' "$ESTADO/pivot/spec.md" 2>/dev/null || sed -i '$d' "$ESTADO/pivot/spec.md"
 deve_falhar "pr-aberto sem link" "links" env ORQ_PAPEL=lider "$ORQ" estado pivot pr-aberto "feito"
 deve_passar "pr-aberto com link" env ORQ_PAPEL=lider "$ORQ" estado pivot pr-aberto "https://github.com/x/y/pull/1"
 deve_falhar "regravar links sem link" "links" env ORQ_PAPEL=lider "$ORQ" estado pivot pr-aberto "mudou"
+echo "mudança" >> "$ESTADO/pivot/spec.md"
 deve_passar "regrava links em pr-aberto" env ORQ_PAPEL=lider "$ORQ" estado pivot pr-aberto "https://github.com/x/y/pull/2"
+sed -i '' '$d' "$ESTADO/pivot/spec.md" 2>/dev/null || sed -i '$d' "$ESTADO/pivot/spec.md"
 igual "prs regravado" "$(cat "$ESTADO/pivot/prs")" "https://github.com/x/y/pull/2"
 grep -q "pr-aberto -> pr-aberto | https://github.com/x/y/pull/2" "$ESTADO/pivot/historico" && ok "histórico da regravação" || nok "histórico regravação"
 out="$("$ORQ" status pivot 2>&1)"; echo "$out" | grep -q "pr-aberto — https://github.com/x/y/pull/2" && ok "status mostra links novos" || nok "status links novos: $out"
