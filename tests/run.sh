@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Testes do orq com um herdr falso e repos git temporários.  Uso: bash tests/run.sh
+# Testes do orq com stubs e repos git temporários.  Uso: bash tests/run.sh
 set -uo pipefail
 
 AQUI="$(cd "$(dirname "$0")" && pwd)"
@@ -8,9 +8,9 @@ HOME_ORQ="$(cd "$AQUI/.." && pwd)"
 T="$(mktemp -d)"
 trap 'rm -rf "$T"' EXIT
 
-export STUB_DIR="$T/stub" ORQ_HERDR="$AQUI/herdr-stub" ORQ_RAIZ="$T/raiz" ORQ_INTERVALO=1 ORQ_PAINEL=0
-# nunca o plugin nem o GitHub de verdade: sem plugin instalado e sem poll do GitHub, salvo onde o teste liga
-export ORQ_PLUGINS_JSON="$T/sem-plugin.json" ORQ_GITHUB_INTERVALO=0 ORQ_FILA_NODE="$AQUI/fila-stub"
+export STUB_DIR="$T/stub" ORQ_RAIZ="$T/raiz" ORQ_PAINEL=0
+# nunca o plugin nem o GitHub de verdade: sem plugin instalado
+export ORQ_PLUGINS_JSON="$T/sem-plugin.json" ORQ_FILA_NODE="$AQUI/fila-stub"
 unset ORQ_PAPEL ORQ_ESTADO
 mkdir -p "$STUB_DIR" "$ORQ_RAIZ/.orquestra"
 ESTADO="$ORQ_RAIZ/.orquestra/demandas"
@@ -24,9 +24,6 @@ deve_falhar() { local d="$1" padrao="$2"; shift 2
   elif echo "$out" | grep -q "$padrao"; then ok "$d"
   else nok "$d — erro inesperado: $out"; fi; }
 igual() { if [ "$2" = "$3" ]; then ok "$1"; else nok "$1 — esperado '$3', veio '$2'"; fi; }
-status_stub() { # nome status
-  sed -i '' -e "s/^$1 [a-z]* /$1 $2 /" "$STUB_DIR/agents" 2>/dev/null \
-    || sed -i -e "s/^$1 [a-z]* /$1 $2 /" "$STUB_DIR/agents"; }
 
 novo_repo() { # nome branch
   git init -q "$ORQ_RAIZ/$1"
@@ -44,10 +41,9 @@ igual "card gravado" "$(cat "$ESTADO/pivot/card")" "https://masteringflow.co/kan
 igual "título fiel" "$(cat "$ESTADO/pivot/titulo")" '#1234 Exemplo "Global" | já'
 echo "$out" | grep -qF 'titulo: #1234 Exemplo "Global" | já' && ok "imprime o título" || nok "título: $out"
 echo "$out" | grep -qF "Leia o arquivo $ESTADO/pivot/.prompt-lider.md e siga" && ok "imprime o prompt do líder" || nok "prompt: $out"
-[ ! -s "$STUB_DIR/calls" ] && ok "nova não chama o herdr" || nok "nova chamou o herdr"
 deve_falhar "card fora do masteringflow" "fora do masteringflow" "$ORQ" nova outra "$T/brief.md" --card https://example.com
 [ ! -e "$ESTADO/outra" ] && ok "card inválido não deixa pasta" || nok "pasta criada com card inválido"
-out="$(env -u HERDR_ENV -u ORQ_HERDR "$ORQ" status pivot 2>&1)"; echo "$out" | grep -q "pivot — nova" && ok "status sem herdr" || nok "status: $out"
+out="$(env "$ORQ" status pivot 2>&1)"; echo "$out" | grep -q "pivot — nova" && ok "status de demanda nova" || nok "status: $out"
 deve_falhar "sessao com id inválido" "local_" "$ORQ" sessao pivot "abc"
 deve_passar "grava a sessão" "$ORQ" sessao pivot local_0a1b2c
 igual "sessão lida" "$("$ORQ" sessao pivot)" local_0a1b2c
@@ -136,36 +132,25 @@ igual "segunda worktree registrada" "$(wc -l < "$ESTADO/pivot/worktrees" | tr -d
 "$ORQ" status pivot | grep -q "worktree jaguar-plus $ORQ_RAIZ/worktrees/jaguar-plus-wt-pivot" && ok "status mostra a worktree" || nok "status sem worktree"
 deve_falhar "worktree duplicada" "já existe" "$ORQ" worktree pivot jaguar-plus-frontend
 deve_falhar "repo inexistente" "não é um checkout" "$ORQ" worktree pivot nao-existe
+deve_falhar "repo que escapa da raiz" "repo inválido" "$ORQ" worktree pivot ../x
+deve_falhar "repo ponto-ponto" "repo inválido" "$ORQ" worktree pivot ..
 echo "mudança" >> "$ESTADO/pivot/spec.md"
 deve_falhar "spec mudado barra a worktree" "mudou depois da aprovação" "$ORQ" worktree pivot sem-topo
 sed -i '' '$d' "$ESTADO/pivot/spec.md" 2>/dev/null || sed -i '$d' "$ESTADO/pivot/spec.md"
 
 
-echo "esperar"
-deve_falhar "--max sem eventos" "nada relevante" "$ORQ" esperar --max 1
-"$ORQ" esperar > "$T/ev" 2>&1 & pid=$!
-sleep 1; status_stub dev-pivot-frontend blocked
-wait $pid; grep -q "dev-pivot-frontend dev blocked" "$T/ev" && ok "global acorda com blocked" || nok "global blocked: $(cat "$T/ev")"
-status_stub dev-pivot-frontend working
-"$ORQ" esperar --max 1 >/dev/null 2>&1   # rebaseline
-"$ORQ" esperar pivot > "$T/ev2" 2>&1 & pid=$!
-sleep 1; status_stub dev-pivot-plus idle
-# idle já era o estado inicial do plus no stub; forçamos working -> idle
-status_stub dev-pivot-plus working; sleep 2; status_stub dev-pivot-plus idle
-wait $pid; grep -q "dev-pivot-plus dev idle" "$T/ev2" && ok "líder acorda com dev idle" || nok "líder dev idle: $(cat "$T/ev2")"
-sed -i '' '/^dev-pivot-plus /d' "$STUB_DIR/agents" 2>/dev/null || sed -i '/^dev-pivot-plus /d' "$STUB_DIR/agents"
-"$ORQ" esperar --max 5 > "$T/ev3" 2>&1
-grep -q "dev-pivot-plus dev morto" "$T/ev3" && ok "agente sumido vira morto" || nok "morto: $(cat "$T/ev3")"
-"$ORQ" status | grep -q "dev-pivot-plus.*morto" && ok "status mostra morto" || nok "status morto"
-
 echo "reviver"
-deve_falhar "não revive vivo" "está vivo" "$ORQ" reviver pivot jaguar-plus-frontend
-deve_passar "revive dev morto" "$ORQ" reviver pivot jaguar-plus
-grep -q "RETOMADA" "$ESTADO/pivot/.prompt-dev-jaguar-plus.md.retomada" && ok "prompt de retomada" || nok "retomada"
-
-echo "falar"
-deve_passar "falar com vivo" "$ORQ" falar lider-pivot "oi"
-deve_falhar "falar com inexistente" "NÃO reenvie" "$ORQ" falar fantasma "oi"
+deve_falhar "reviver demanda inexistente" "não existe" "$ORQ" reviver fantasma
+deve_falhar "reviver sem argumentos" "uso" "$ORQ" reviver
+out="$("$ORQ" reviver pivot 2>&1)"
+grep -q "RETOMADA" "$ESTADO/pivot/.prompt-lider.md.retomada" && ok "prompt de retomada" || nok "retomada"
+head -c 200 "$ESTADO/pivot/.prompt-lider.md.retomada" | grep -q "pivot" && ok "retomada começa pelo prompt do líder" || nok "retomada sem o prompt"
+echo "$out" | grep -qF "Leia o arquivo $ESTADO/pivot/.prompt-lider.md.retomada e siga" && ok "reviver imprime o prompt da retomada" || nok "reviver: $out"
+igual "reviver imprime o mesmo bloco da nova" "$(echo "$out" | sed -n '1p;2p;4p')" "$(printf 'titulo: #1234 Exemplo "Global" | já\n--- prompt ---\n--- fim ---')"
+grep -q "reviveu" "$ESTADO/pivot/historico" && ok "reviver registrado no histórico" || nok "histórico do reviver"
+deve_falhar "esperar saiu" "comando desconhecido" "$ORQ" esperar
+deve_falhar "dev saiu" "comando desconhecido" "$ORQ" dev pivot x y
+grep -q "herdr" "$ORQ" && nok "o orq ainda cita o herdr" || ok "o orq não cita o herdr"
 
 echo "plugin: prefixo e língua (ADR 0019)"
 # plugin falso no escopo de usuário: hoje (jaguar-plus 0.46.2) e depois (jp 0.47.0)
@@ -174,9 +159,6 @@ plugin_falso() { # nome versão -> $T/plugins-<versão>.json
   jq -n --arg n "$1" --arg v "$2" '{name: $n, version: $v}' > "$d/.claude-plugin/plugin.json"
   jq -n --arg u "$d" '{plugins: {"jaguar-plus@onebeat": [{scope: "user", installPath: $u}]}}' > "$T/plugins-$2.json"; }
 plugin_falso jaguar-plus 0.46.2; plugin_falso jp 0.47.0
-ORQ_PLUGINS_JSON="$T/plugins-0.46.2.json" "$ORQ" falar lider-pivot "/jp:pr-open" >/dev/null 2>&1
-ORQ_PLUGINS_JSON="$T/plugins-0.47.0.json" "$ORQ" falar lider-pivot "/jaguar-plus:pr-open" >/dev/null 2>&1
-ORQ_PLUGINS_JSON="$T/plugins-0.47.0.json" "$ORQ" falar lider-pivot "use /jp:flow depois" >/dev/null 2>&1
 EPL="$T/estado-plugin"   # estado à parte: as demandas daqui não contam nos testes seguintes
 ORQ_ESTADO="$EPL" ORQ_PLUGINS_JSON="$T/plugins-0.46.2.json" "$ORQ" nova plug46 "$T/brief.md" >/dev/null 2>&1
 PL="$EPL/plug46/.prompt-lider.md"
@@ -204,18 +186,14 @@ igual "prs regravado" "$(cat "$ESTADO/pivot/prs")" "https://github.com/x/y/pull/
 grep -q "pr-aberto -> pr-aberto | https://github.com/x/y/pull/2" "$ESTADO/pivot/historico" && ok "histórico da regravação" || nok "histórico regravação"
 out="$("$ORQ" status pivot 2>&1)"; echo "$out" | grep -q "pr-aberto — https://github.com/x/y/pull/2" && ok "status mostra links novos" || nok "status links novos: $out"
 
-echo "rotular"
-out="$("$ORQ" rotular pivot 2>&1)"
-echo "$out" | grep -q "rótulos reaplicados a 3 agente" && ok "rotula os agentes vivos" || nok "rotular: $out"
-grep -q "workspace rename w1 pivot" "$STUB_DIR/calls" && ok "renomeia o workspace para o slug" || nok "workspace rename"
-deve_falhar "rotular demanda inexistente" "não existe" "$ORQ" rotular fantasma
 echo sujo > "$ORQ_RAIZ/worktrees/jaguar-plus-frontend-wt-pivot/arq"
 out="$("$ORQ" fechar pivot 2>&1)"
 echo "$out" | grep -q "mantida .*frontend-wt-pivot: tem mudanças" && ok "mantém worktree suja" || nok "worktree suja: $out"
 echo "$out" | grep -q "mantida .*jaguar-plus-wt-pivot: branch sem upstream" && ok "mantém branch sem push" || nok "sem upstream: $out"
 igual "fase final" "$(cat "$ESTADO/pivot/estado")" concluida
-out="$("$ORQ" rotular 2>&1)"
-echo "$out" | grep -q "a 0 agente" && ok "rotular ignora concluídas" || nok "rotular concluída: $out"
+echo "$out" | grep -qF "sessão do líder: local_0a1b2c (arquive no app, com o ok do usuário)" && ok "fechar lembra a sessão do líder" || nok "sessão do líder: $out"
+deve_falhar "reviver demanda concluída" "concluida" "$ORQ" reviver pivot
+[ -d "$ORQ_RAIZ/worktrees/jaguar-plus-wt-pivot" ] && [ -d "$ORQ_RAIZ/worktrees/jaguar-plus-frontend-wt-pivot" ] && ok "as duas worktrees continuam no disco" || nok "worktree removida"
 
 echo "worktree no caminho antigo"
 # demanda criada antes de worktrees/: o caminho antigo está em `agentes` e fechar/reviver o seguem
@@ -226,23 +204,13 @@ git -C "$ORQ_RAIZ/jaguar-beta" remote add origin "$T/remoto.git"
 git -C "$ORQ_RAIZ/jaguar-beta" push -q -u origin feat/legado 2>/dev/null
 git -C "$ORQ_RAIZ/jaguar-beta" worktree add -q "$ORQ_RAIZ/jaguar-beta-wt-legado" feat/legado
 echo "dev-legado-beta w1:p9 w1 dev jaguar-beta $ORQ_RAIZ/jaguar-beta-wt-legado" >> "$ESTADO/legado/agentes"
+out="$("$ORQ" status legado 2>&1)"; echo "$out" | grep -q "■ legado — nova" && ! echo "$out" | grep -q "sessão" && ok "status de demanda antiga (só agentes, sem sessao)" || nok "status legado: $out"
+echo "dev-legado-x w1:p8 w1 dev ../x $T/remotos" >> "$ESTADO/legado/agentes"
+echo "livre w1:p7 w1 lider - -" >> "$ESTADO/legado/agentes"
 out="$("$ORQ" fechar legado 2>&1)"
 echo "$out" | grep -q "removida $ORQ_RAIZ/jaguar-beta-wt-legado" && ok "fechar remove worktree pushada no caminho antigo" || nok "fechar legado: $out"
+echo "$out" | grep -q "mantida $T/remotos: repo inválido" && ok "fechar recusa repo com ../ em agentes" || nok "repo inválido em agentes: $out"
 [ ! -e "$ORQ_RAIZ/jaguar-beta-wt-legado" ] && ok "worktree antiga removida do disco" || nok "worktree antiga ainda existe"
-
-echo "subida protegida"
-out="$(STUB_OMZ=1 "$ORQ" nova omz "$T/brief.md" 2>&1)"
-echo "$out" | grep -q "respondi 'n' ao update do oh-my-zsh" && ok "destrava o prompt do omz e sobe" || nok "omz: $out"
-grep -q "pane send-keys w[0-9]*:p1 n" "$STUB_DIR/calls" && grep -q "pane send-keys w[0-9]*:p1 ctrl+u" "$STUB_DIR/calls" \
-  && ok "responde n e limpa a linha" || nok "teclas omz"
-igual "duas tentativas de subida" "$(grep -c "agent start lider-omz" "$STUB_DIR/calls")" 2
-grep -q "agent prompt lider-omz Leia o arquivo" "$STUB_DIR/calls" && ok "prompt entregue depois do omz" || nok "prompt pós-omz"
-teclas_antes="$(grep -c "send-keys" "$STUB_DIR/calls")"
-out="$(STUB_AUTOMODE=1 "$ORQ" nova am "$T/brief.md" 2>&1)" && nok "diálogo do auto mode devia falhar" || {
-  echo "$out" | grep -q "setup do auto mode" && echo "$out" | grep -q "orq falar lider-am \"Leia o arquivo" \
-    && ok "detecta o diálogo do auto mode e diz como seguir" || nok "auto mode: $out"; }
-grep -q "agent prompt lider-am" "$STUB_DIR/calls" && nok "não entrega prompt com diálogo aberto" || ok "não entrega prompt com diálogo aberto"
-igual "não responde o auto mode (nenhuma tecla enviada)" "$(grep -c "send-keys" "$STUB_DIR/calls")" "$teclas_antes"
 
 echo "prs"
 EP="$T/estado-prs"; FX="$T/fixtures"; mkdir -p "$EP" "$FX"
@@ -274,10 +242,10 @@ dem d-semtopo pr-aberto "https://github.com/onebeatco/outro/pull/70"
 dem d-feita concluida "$B/80"
 dem d-refs pr-aberto "$B/90 (HML, substitui #99)" "$B/91" "$B/91 (repetido)"
 mkdir -p "$EP/d-semprs"; echo spec-pronto > "$EP/d-semprs/estado"
-prs() { env -u ORQ_HERDR -u HERDR_ENV ORQ_ESTADO="$EP" ORQ_PRS_ESPERAS="0 0" ORQ_PRS_ESPERA_UNKNOWN=0 \
+prs() { env ORQ_ESTADO="$EP" ORQ_PRS_ESPERAS="0 0" ORQ_PRS_ESPERA_UNKNOWN=0 \
   ORQ_GH="$AQUI/gh-stub" "$ORQ" prs --sem-fila "$@"; }
 rm -f "$STUB_DIR"/gh-*
-out="$(prs 2>&1)" && ok "prs roda fora do herdr" || nok "prs fora do herdr: $out"
+out="$(prs 2>&1)" && ok "prs roda" || nok "prs sem sessão do app: $out"
 igual "uma chamada completa por repo" "$(grep -c completa "$STUB_DIR/gh-calls")" 4
 igual "UNKNOWN re-consulta só os abertos UNKNOWN" "$(grep leve "$STUB_DIR/gh-calls" | sort -u | tr '\n' '|')" "jaguar-beta leve 51 60 |jaguar-beta leve 60 |"
 tem() { echo "$out" | grep -qF -- "$2" && ok "$1" || nok "$1 — não achei: $2"; }
@@ -316,7 +284,7 @@ tem "resumo" "**Agora:** 15 demanda(s) · 28 PRs · 16 merjados · 1 pronto(s) p
 tem "primeira execução" "sem execução anterior"
 # no 0.46.2 (antes do ADR 0019) a dica usa o subcomando antigo; cópia do estado para não mexer no cache
 cp -R "$EP" "$T/estado-prs-46"
-o46="$(env -u ORQ_HERDR -u HERDR_ENV ORQ_ESTADO="$T/estado-prs-46" ORQ_PRS_ESPERAS="0 0" ORQ_PRS_ESPERA_UNKNOWN=0 \
+o46="$(env ORQ_ESTADO="$T/estado-prs-46" ORQ_PRS_ESPERAS="0 0" ORQ_PRS_ESPERA_UNKNOWN=0 \
   ORQ_GH="$AQUI/gh-stub" ORQ_PLUGINS_JSON="$T/plugins-0.46.2.json" "$ORQ" prs --sem-fila 2>&1)"
 echo "$o46" | grep -qF "validar em HML e registrar \`flow validado\`; depois merjar o PRD #41" \
   && ok "passo validar no 0.46.2 usa o nome antigo" || nok "passo validar no 0.46.2: $o46"
@@ -349,10 +317,10 @@ printf '## O que é\nX\n\n## O que foi feito\nIntro\n- item a\n- item `b`\n' > "
 printf '# Brief — Título do brief\n\nresto\n' > "$EP/d-conflito/brief.md"
 printf '## O que é\nFiltro <script>alert(1)</script> quebrado\n\n## O que foi feito\nCorrigimos o `filtro`.\n' > "$EP/d-pronto/resumo.md"
 printf '2026-11-01 10:00:00 nova\n2026-11-02 11:30:00 implementando -> pr-aberto | https://x/1\nhttps://x/2\n' > "$EP/d-pronto/historico"
-painel() { env -u ORQ_HERDR -u HERDR_ENV ORQ_ESTADO="$EP" ORQ_PRS_ESPERAS="0 0" ORQ_PRS_ESPERA_UNKNOWN=0 \
+painel() { env ORQ_ESTADO="$EP" ORQ_PRS_ESPERAS="0 0" ORQ_PRS_ESPERA_UNKNOWN=0 \
   ORQ_GH="$AQUI/gh-stub" ORQ_PAINEL=1 "$ORQ" painel "$@"; }
 rm -f "$STUB_DIR"/gh-*
-out="$(painel 2>&1)" && ok "painel roda fora do herdr" || nok "painel: $out"
+out="$(painel 2>&1)" && ok "painel roda" || nok "painel: $out"
 echo "$out" | grep -q "file://$EP/painel.html" && ok "imprime o caminho do índice" || nok "caminho: $out"
 I="$EP/painel.html"; PC="$EP/d-conflito/resumo.html"; PP="$EP/d-pronto/resumo.html"
 [ -s "$I" ] && [ -s "$PC" ] && [ -s "$EP/d-feita/resumo.html" ] && ok "índice e uma página por demanda" || nok "páginas não geradas"
@@ -383,21 +351,21 @@ contem "hora da leitura dos PRs" "$I" "PRs lidos em"
 
 contem "lista do resumo.md vira lista" "$EP/d-semval/resumo.html" "<p>Intro</p><ul><li>item a</li><li>item <code>b</code></li></ul>"
 cp -R "$EP" "$T/ep-novo"; rm -f "$T/ep-novo/.painel-prs.json"
-env -u ORQ_HERDR -u HERDR_ENV ORQ_ESTADO="$T/ep-novo" ORQ_PRS_ESPERAS="0 0" ORQ_PRS_ESPERA_UNKNOWN=0 STUB_GH_FALHA_REPO=jaguar-beta \
+env ORQ_ESTADO="$T/ep-novo" ORQ_PRS_ESPERAS="0 0" ORQ_PRS_ESPERA_UNKNOWN=0 STUB_GH_FALHA_REPO=jaguar-beta \
   ORQ_GH="$AQUI/gh-stub" "$ORQ" painel >/dev/null 2>&1
 contem "repo em falha sem leitura anterior não finge leitura" "$T/ep-novo/d-semval/resumo.html" "sem leitura do GitHub"
 echo concluida > "$T/ep-novo/d-semval/estado"
-env -u ORQ_HERDR -u HERDR_ENV ORQ_ESTADO="$T/ep-novo" ORQ_GH="$AQUI/gh-stub" "$ORQ" painel --local >/dev/null 2>&1
+env ORQ_ESTADO="$T/ep-novo" ORQ_GH="$AQUI/gh-stub" "$ORQ" painel --local >/dev/null 2>&1
 cp -R "$EP" "$T/ep-concl"   # .painel-prs.json daqui tem d-conflito em CONFLITO
 grep -q CONFLITO "$T/ep-concl/d-conflito/resumo.html" && ok "pré-condição: leitura guardada tem o conflito" || nok "pré-condição do conflito"
 echo concluida > "$T/ep-concl/d-conflito/estado"
-env -u ORQ_HERDR -u HERDR_ENV ORQ_ESTADO="$T/ep-concl" ORQ_GH="$AQUI/gh-stub" "$ORQ" painel --local >/dev/null 2>&1
+env ORQ_ESTADO="$T/ep-concl" ORQ_GH="$AQUI/gh-stub" "$ORQ" painel --local >/dev/null 2>&1
 naocontem "concluída não usa leitura antiga do GitHub" "$T/ep-concl/d-conflito/resumo.html" "CONFLITO"
 printf '%s\n' "https://github.com/onebeatco/jaguar-beta/pull/12" > "$T/ep-concl/d-semval/prs"
-env -u ORQ_HERDR -u HERDR_ENV ORQ_ESTADO="$T/ep-concl" ORQ_GH="$AQUI/gh-stub" "$ORQ" painel --local >/dev/null 2>&1
+env ORQ_ESTADO="$T/ep-concl" ORQ_GH="$AQUI/gh-stub" "$ORQ" painel --local >/dev/null 2>&1
 contem "links regravados invalidam a leitura guardada" "$T/ep-concl/d-semval/resumo.html" "não lido do GitHub"
 echo '{"demandas":[1]}' > "$T/ep-concl/.painel-prs.json"; rm -f "$T/ep-concl/painel.html"
-env -u ORQ_HERDR -u HERDR_ENV ORQ_ESTADO="$T/ep-concl" ORQ_GH="$AQUI/gh-stub" "$ORQ" painel --local >/dev/null 2>&1
+env ORQ_ESTADO="$T/ep-concl" ORQ_GH="$AQUI/gh-stub" "$ORQ" painel --local >/dev/null 2>&1
 [ -s "$T/ep-concl/painel.html" ] && ok "cache corrompido não trava o painel" || nok "cache corrompido travou o painel"
 out="$(STUB_GH_FALHA_REPO=jaguar-beta painel 2>&1)" || nok "painel com repo fora: $out"
 contem "aviso quando um repo não responde" "$I" "GitHub não respondeu para jaguar-beta"
@@ -405,12 +373,12 @@ contem "demanda do repo fora mantém a leitura anterior" "$PV" "PRD aberto sem <
 contem "e avisa que é leitura anterior" "$PV" "O GitHub não respondeu na última leitura"
 
 rm -f "$STUB_DIR"/gh-*; rm -f "$I"
-env -u ORQ_HERDR -u HERDR_ENV ORQ_ESTADO="$EP" ORQ_GH="$AQUI/gh-stub" ORQ_PAINEL=1 "$ORQ" painel --local >/dev/null 2>&1
+env ORQ_ESTADO="$EP" ORQ_GH="$AQUI/gh-stub" ORQ_PAINEL=1 "$ORQ" painel --local >/dev/null 2>&1
 [ -s "$I" ] && [ ! -e "$STUB_DIR/gh-calls" ] && ok "--local não chama o GitHub" || nok "--local"
 contem "--local usa a leitura guardada" "$PV" "PRD aberto sem <code>validado</code>"
 
 rm -f "$I" "$STUB_DIR"/gh-*
-out="$(env -u ORQ_HERDR -u HERDR_ENV ORQ_ESTADO="$EP" ORQ_PRS_ESPERAS="0 0" ORQ_PRS_ESPERA_UNKNOWN=0 \
+out="$(env ORQ_ESTADO="$EP" ORQ_PRS_ESPERAS="0 0" ORQ_PRS_ESPERA_UNKNOWN=0 \
   ORQ_GH="$AQUI/gh-stub" ORQ_PAINEL=1 "$ORQ" prs 2>&1)"
 [ -s "$I" ] && ok "orq prs completo regrava o painel" || nok "orq prs não regravou o painel"
 igual "sem chamada extra ao GitHub" "$(grep -c completa "$STUB_DIR/gh-calls")" 4
@@ -477,10 +445,10 @@ printf '## O que é\nx\n\n## O que foi feito\nTela pronta.\n\n## Onde está\nEm 
 printf '## O que é\nx\n\n## O que foi feito\nBanco pronto. O deploy de PRD é do Igor.\n' > "$EQ/q-dep/resumo.md"
 echo "https://masteringflow.co/engineering/qa?plan=QA-56" > "$EQ/q-dep/card"
 
-quadro() { env -u ORQ_HERDR -u HERDR_ENV ORQ_ESTADO="$EQ" ORQ_PRS_ESPERAS="0 0" ORQ_PRS_ESPERA_UNKNOWN=0 \
+quadro() { env ORQ_ESTADO="$EQ" ORQ_PRS_ESPERAS="0 0" ORQ_PRS_ESPERA_UNKNOWN=0 \
   ORQ_GH="$AQUI/gh-stub" GH_FIXTURES="$FX2" FILA_FIXTURES="${FILA_FIX:-$FF}" ORQ_PLUGINS_JSON="$T/plugins.json" "$ORQ" prs --quadro "$@"; }
 rm -f "$STUB_DIR"/gh-* "$STUB_DIR/fila-calls"
-out="$(quadro 2>&1)" && ok "quadro roda fora do herdr" || nok "quadro: $out"
+out="$(quadro 2>&1)" && ok "quadro roda" || nok "quadro: $out"
 [ -n "${QUADRO_DUMP:-}" ] && echo "$out" > "$QUADRO_DUMP"
 # snapshot: da tabela ao fim (o título e a linha de abertura têm hora); QUADRO_DUMP=arq regrava a referência
 igual "snapshot do quadro" "$(echo "$out" | sed 1,4d)" "$(cat "$AQUI/fixtures/quadro.esperado")"
@@ -558,7 +526,7 @@ out="$(ORQ_FILA_TTL_MIN=0 quadro --rapido 2>&1)"
 [ ! -s "$STUB_DIR/fila-calls" ] && ok "--rapido não roda a fila" || nok "--rapido rodou a fila"
 tem_l "--rapido usa o cache" q-prio "⏸ em Espera do plus #200"
 nao "cache velho sem falha: só no título, não na linha" "min atrás: cache velho"
-out="$(env -u ORQ_HERDR -u HERDR_ENV ORQ_ESTADO="$EQ" "$ORQ" fila 2>&1)"; tem "orq fila mostra a idade" "jaguar-plus: cache de 0 min"
+out="$(env ORQ_ESTADO="$EQ" "$ORQ" fila 2>&1)"; tem "orq fila mostra a idade" "jaguar-plus: cache de 0 min"
 
 echo "quadro: vocabulário do plugin 0.48.0"
 FFEN="$T/fila-fixtures-en"; mkdir -p "$FFEN"
@@ -583,11 +551,11 @@ echo "quadro: fallback"
 fallback() { # descrição padrão-do-motivo env...
   local d="$1" pad="$2"; shift 2
   rm -rf "$EQ/.fila"
-  out="$(env -u ORQ_HERDR -u HERDR_ENV ORQ_ESTADO="$EQ" \
+  out="$(env ORQ_ESTADO="$EQ" \
     ORQ_PRS_ESPERAS="0 0" ORQ_PRS_ESPERA_UNKNOWN=0 ORQ_GH="$AQUI/gh-stub" GH_FIXTURES="$FX2" FILA_FIXTURES="$FF" \
     ORQ_PLUGINS_JSON="$T/plugins.json" ORQ_FILA_TIMEOUT=1 "$@" "$ORQ" prs --quadro 2>&1)"
   tem_l "$d: cai na heurística com ℹ" q-prio "ℹ fila do flow indisponível em plus — passo pela heurística do orq"
-  out2="$(env -u ORQ_HERDR -u HERDR_ENV ORQ_ESTADO="$EQ" ORQ_PRS_ESPERAS="0 0" ORQ_PRS_ESPERA_UNKNOWN=0 ORQ_GH="$AQUI/gh-stub" \
+  out2="$(env ORQ_ESTADO="$EQ" ORQ_PRS_ESPERAS="0 0" ORQ_PRS_ESPERA_UNKNOWN=0 ORQ_GH="$AQUI/gh-stub" \
     GH_FIXTURES="$FX2" FILA_FIXTURES="$FF" ORQ_PLUGINS_JSON="$T/plugins.json" ORQ_FILA_TIMEOUT=1 "$@" "$ORQ" prs q-prio 2>&1)"
   echo "$out2" | grep -q "fila do flow indisponível ($pad" && ok "$d: motivo no detalhe" || nok "$d: motivo — $(echo "$out2" | grep ℹ)"
 }
@@ -605,37 +573,37 @@ tem_l "fila falhou com cache recente: usa o cache e diz" q-prio "ℹ fila de 0 m
 tem_l "cache velho mantém o passo da fila" q-prio "⏸ em Espera do plus #200"
 
 echo "dois marcadores no mesmo comentário"
-out="$(env -u ORQ_HERDR -u HERDR_ENV ORQ_ESTADO="$EQ" ORQ_PRS_ESPERAS="0 0" ORQ_PRS_ESPERA_UNKNOWN=0 ORQ_GH="$AQUI/gh-stub" \
+out="$(env ORQ_ESTADO="$EQ" ORQ_PRS_ESPERAS="0 0" ORQ_PRS_ESPERA_UNKNOWN=0 ORQ_GH="$AQUI/gh-stub" \
   GH_FIXTURES="$FX2" "$ORQ" prs q-fechado --json --sem-fila 2>&1)"
 igual "deploy_hml + deploy_prod do mesmo comentário" "$(echo "$out" | jq -r '[.demandas[0].prs[] | select(.number == 231) | .eventos[].type] | join(" ")')" "deploy_hml deploy_prod"
 igual "nenhum alerta de deploy no PRD" "$(echo "$out" | jq '[.demandas[0].repos[].alertas[] | select(.tipo == "deploy")] | length')" 0
 igual "marcador quebrado ignorado sozinho" "$(echo "$out" | jq '[.demandas[0].prs[] | select(.number == 231) | .eventos[]] | length')" 2
 
 echo "nota"
-out="$(env -u ORQ_HERDR -u HERDR_ENV ORQ_ESTADO="$EQ" "$ORQ" nota q-fechado "CS: conferir filtros em PRD" 2>&1)"; tem "grava" "nota gravada"
+out="$(env ORQ_ESTADO="$EQ" "$ORQ" nota q-fechado "CS: conferir filtros em PRD" 2>&1)"; tem "grava" "nota gravada"
 out="$(quadro 2>&1)"; tem_l "aparece na célula com a data" q-fechado "📝 $(date +%d/%m) CS: conferir filtros em PRD"
 nao_l "nota nova não é antiga" q-fechado "(antiga)"
 touch -t 202611010000 "$EQ/q-fechado/nota"
 out="$(quadro 2>&1)"; tem_l "nota anterior à última mudança é antiga" q-fechado "(antiga)"
-env -u ORQ_HERDR -u HERDR_ENV ORQ_ESTADO="$EQ" "$ORQ" nota q-dep "decisão: esperar a janela de deploy" >/dev/null
+env ORQ_ESTADO="$EQ" "$ORQ" nota q-dep "decisão: esperar a janela de deploy" >/dev/null
 out="$(quadro 2>&1)"; tem_l "nota 'decisão:' põe com você" q-dep "| ✋ sim |"
 out="$(quadro --recados 2>&1)"; tem "nota 'decisão:' vira decisão com --recados" "q-dep: esperar a janela de deploy"
-env -u ORQ_HERDR -u HERDR_ENV ORQ_ESTADO="$EQ" "$ORQ" nota q-dep "05/12: Deepak ainda não testou o QA-33 (0/33, última atividade 03/12) depois da mensagem de sexta 04/12 15h e mais um texto longo" >/dev/null
+env ORQ_ESTADO="$EQ" "$ORQ" nota q-dep "05/12: Deepak ainda não testou o QA-33 (0/33, última atividade 03/12) depois da mensagem de sexta 04/12 15h e mais um texto longo" >/dev/null
 out="$(quadro 2>&1)"; tem_l "nota com data no texto usa a data dela" q-dep "📝 05/12 Deepak ainda não testou"
 tem_l "nota longa cortada" q-dep "mensagem de…"
 nao_l "nota inteira não entra" q-dep "texto longo"
-env -u ORQ_HERDR -u HERDR_ENV ORQ_ESTADO="$EQ" "$ORQ" nota q-fechado - >/dev/null
+env ORQ_ESTADO="$EQ" "$ORQ" nota q-fechado - >/dev/null
 [ ! -e "$EQ/q-fechado/nota" ] && ok "apaga" || nok "nota não apagada"
-deve_falhar "nota sem texto" "uso" env -u ORQ_HERDR -u HERDR_ENV ORQ_ESTADO="$EQ" "$ORQ" nota q-fechado
+deve_falhar "nota sem texto" "uso" env ORQ_ESTADO="$EQ" "$ORQ" nota q-fechado
 
 echo "teste em STG (orq stg)"
-ostg() { env -u ORQ_HERDR -u HERDR_ENV ORQ_ESTADO="$EQ" "$ORQ" stg "$@" 2>&1; }
+ostg() { env ORQ_ESTADO="$EQ" "$ORQ" stg "$@" 2>&1; }
 out="$(quadro 2>&1)"; tem_l "estado 6 sem registro: pendente" q-teste "🧪 teste STG pendente"
 nao_l "fora do estado 6 não mostra" q-val "🧪"
 out="$(ostg q-teste)"; tem "sem registro" "q-teste: sem teste em STG registrado"
-deve_falhar "prompt sem spec" "sem spec.md" env -u ORQ_HERDR -u HERDR_ENV ORQ_ESTADO="$EQ" "$ORQ" stg q-teste prompt
+deve_falhar "prompt sem spec" "sem spec.md" env ORQ_ESTADO="$EQ" "$ORQ" stg q-teste prompt
 printf '# Spec\n\n## Objetivo\nobjetivo-x\n\n## Abordagem\nabordagem-secreta\n' > "$EQ/q-teste/spec.md"
-deve_falhar "prompt sem critérios no spec" "Critérios de aceite" env -u ORQ_HERDR -u HERDR_ENV ORQ_ESTADO="$EQ" "$ORQ" stg q-teste prompt
+deve_falhar "prompt sem critérios no spec" "Critérios de aceite" env ORQ_ESTADO="$EQ" "$ORQ" stg q-teste prompt
 printf '# Spec\n\n## Objetivo\nobjetivo-x\n\n## Critérios de aceite\n\n1. datas em DD/MM\n2. Store Name preenchido\n\n## Abordagem\nabordagem-secreta\n' > "$EQ/q-teste/spec.md"
 out="$(ostg q-teste prompt --cliente "Renuar & Cia")"
 tem "prompt traz os critérios" "1. datas em DD/MM"; tem "e o último critério" "2. Store Name preenchido"
@@ -643,8 +611,8 @@ nao "prompt não leva a abordagem" "abordagem-secreta"; nao "nem o objetivo" "ob
 tem "prompt traz os PRs" "- $P/250"; tem "prompt traz o cliente" "Cliente para o teste: Renuar & Cia"
 tem "prompt traz a URL de STG" "https://app-staging.1beat.com.br"; nao "sem marcador sobrando" "{{"
 out="$(ostg q-teste prompt)"; tem "sem cliente: não trocar" "não troque"
-deve_falhar "resultado sem resumo" "uso" env -u ORQ_HERDR -u HERDR_ENV ORQ_ESTADO="$EQ" "$ORQ" stg q-teste ok
-deve_falhar "resultado inválido" "ação desconhecida" env -u ORQ_HERDR -u HERDR_ENV ORQ_ESTADO="$EQ" "$ORQ" stg q-teste talvez "x"
+deve_falhar "resultado sem resumo" "uso" env ORQ_ESTADO="$EQ" "$ORQ" stg q-teste ok
+deve_falhar "resultado inválido" "ação desconhecida" env ORQ_ESTADO="$EQ" "$ORQ" stg q-teste talvez "x"
 out="$(ostg q-teste ok "3/3 critérios")"; tem "grava" "teste em STG gravado (ok)"
 igual "registro: resultado na 1ª linha" "$(head -n1 "$EQ/q-teste/teste-stg")" ok
 grep -q "teste STG: ok | 3/3 critérios" "$EQ/q-teste/historico" && ok "vai ao histórico" || nok "histórico do teste STG"
@@ -657,16 +625,16 @@ ostg q-teste dispensado "usuário dispensou" >/dev/null
 out="$(quadro 2>&1)"; tem_l "dispensado" q-teste "🧪 teste STG dispensado $(date +%d/%m)"
 
 echo "card"
-oc() { env -u ORQ_HERDR -u HERDR_ENV ORQ_ESTADO="$EQ" "$ORQ" card "$@" 2>&1; }
+oc() { env ORQ_ESTADO="$EQ" "$ORQ" card "$@" 2>&1; }
 out="$(oc q-val)"; tem "sem card" "q-val: sem card"
 out="$(oc q-val https://masteringflow.co/kanban?task=43ee91a4-8639-4aca-bc10-683edbadfd30)"; tem "grava kanban" "card gravado"
 igual "mostra" "$(oc q-val)" "https://masteringflow.co/kanban?task=43ee91a4-8639-4aca-bc10-683edbadfd30"
 out="$(oc q-desat https://masteringflow.co/engineering/qa?plan=QA-56)"; tem "grava QA plan" "card gravado"
-deve_falhar "recusa url de fora" "fora do masteringflow" env -u ORQ_HERDR -u HERDR_ENV ORQ_ESTADO="$EQ" "$ORQ" card q-val https://example.com/x
-deve_falhar "recusa demanda inexistente" "não existe" env -u ORQ_HERDR -u HERDR_ENV ORQ_ESTADO="$EQ" "$ORQ" card nao-tem https://masteringflow.co/engineering/qa?plan=QA-1
+deve_falhar "recusa url de fora" "fora do masteringflow" env ORQ_ESTADO="$EQ" "$ORQ" card q-val https://example.com/x
+deve_falhar "recusa demanda inexistente" "não existe" env ORQ_ESTADO="$EQ" "$ORQ" card nao-tem https://masteringflow.co/engineering/qa?plan=QA-1
 out="$(oc q-desat -)"; tem "apaga" "card apagado"; [ ! -e "$EQ/q-desat/card" ] && ok "arquivo apagado" || nok "card não apagado"
 
-echo "github no esperar"
+echo "orq-github (chamado direto)"
 ogh() { env ORQ_ESTADO="$EQ" ORQ_RAIZ="$ORQ_RAIZ" ORQ_PRS_ESPERAS="0 0" ORQ_PRS_ESPERA_UNKNOWN=0 ORQ_GH="$AQUI/gh-stub" \
   GH_FIXTURES="$FX2" "$@" "$AQUI/../scripts/orq-github"; }
 rm -f "$EQ/.github-visto.json"
@@ -687,17 +655,6 @@ out="$(ogh STUB_GH_FALHA_REPO=jaguar-beta 2>&1)"; igual "repo em falha não avis
 out="$(ogh 2>&1)"; tem "e não perde o evento na próxima" "github  q-prio  jaguar-beta#300  merjado @guilhermesjlender-1beat"
 out="$(ogh 2>&1)"; igual "sem repetir" "$out" ""
 
-# integração: o esperar global acorda com a linha github (o poll roda em segundo plano)
-jq '."201".comments.nodes += [{createdAt: "2026-11-13T17:00:00Z", author: {login: "igormeloonebeat", __typename: "User"},
-  body: "<!-- flow:event {\"type\":\"aprovado\",\"at\":\"2026-11-13T17:00:00Z\",\"actor\":\"igormeloonebeat\"} -->"}]' \
-  "$FX2/jaguar-plus.json" > "$T/x" && mv "$T/x" "$FX2/jaguar-plus.json"
-rm -f "$EQ/.github-poll.em" "$EQ/.snap-global"
-out="$(ORQ_ESTADO="$EQ" ORQ_GITHUB_INTERVALO=1 ORQ_GH="$AQUI/gh-stub" GH_FIXTURES="$FX2" ORQ_PRS_ESPERAS="0 0" \
-  ORQ_PRS_ESPERA_UNKNOWN=0 ORQ_PLUGINS_JSON="$T/nao-existe.json" "$ORQ" esperar --max 15 2>&1)"
-tem "esperar acorda com github" "github  q-prio  jaguar-plus#201  aprovado @igormeloonebeat"
-sleep 1; [ -e "$EQ/.fila/jaguar-plus.invalido" ] && ok "evento invalida o cache da fila do repo" || nok "fila não invalidada"
-[ ! -e "$EQ/.fila/jaguar-beta.invalido" ] && ok "e só do repo do evento" || nok "invalidou repo sem evento"
-
 echo "plugin-diario"
 # tudo falso: claude, osascript, launchctl, plugin instalado e marketplace
 PD="$T/pd"; PR="$PD/raiz"; PE="$PD/estado"; PM="$PD/mkt"; SC="$PD/stub"; PJD="$PD/plugins.json"
@@ -717,7 +674,7 @@ pd_reset() { # versão-instalada
     '- **0.46.3** · 2026-12-02 · #175 — fix: pequeno' '- **0.46.2** · 2026-12-01 · #174 — docs: atual' '- **0.46.1** · 2026-11-30 · #172 — fix: velho' > "$PM/CHANGELOG.md"; }
 pa() { env ORQ_RAIZ="$PR" ORQ_ESTADO="$PE" ORQ_CLAUDE="$AQUI/claude-stub" ORQ_NOTIFICAR="$AQUI/notificar-stub" \
   ORQ_PLUGINS_JSON="$PJD" ORQ_MARKETPLACE_DIR="$PM" STUB_CLAUDE_DIR="$SC" "$@" "$HOME_ORQ/scripts/orq-plugin-atualizar"; }
-porq() { env -u ORQ_HERDR -u HERDR_ENV ORQ_RAIZ="$PR" ORQ_ESTADO="$PE" ORQ_PLUGINS_JSON="$PJD" ORQ_MARKETPLACE_DIR="$PM" \
+porq() { env ORQ_RAIZ="$PR" ORQ_ESTADO="$PE" ORQ_PLUGINS_JSON="$PJD" ORQ_MARKETPLACE_DIR="$PM" \
   STUB_CLAUDE_DIR="$SC" ORQ_CLAUDE="$AQUI/claude-stub" ORQ_NOTIFICAR="$AQUI/notificar-stub" \
   ORQ_LAUNCHCTL="$AQUI/launchctl-stub" ORQ_LAUNCHAGENTS="$PD/LaunchAgents" "$ORQ" "$@"; }
 vu() { jq -r '.plugins["jaguar-plus@onebeat"][] | select(.scope == "user") | .version' "$PJD"; }
@@ -751,12 +708,10 @@ grep -q 'display notification "jaguar-plus 0.46.2 → 0.46.3: reinicie as sessõ
 head -n1 "$PE/.plugin-atualizado" | grep -q "^plugin  atualizado 0.46.2 -> 0.46.3 (reiniciar sessões)$" && ok "evento gravado" || nok "evento: $(cat "$PE/.plugin-atualizado")"
 igual "recorte do changelog: só (antiga, nova]" "$(grep -c '^        - \*\*' "$PE/.plugin-atualizado")" 1
 grep -q "#175" "$PE/.plugin-atualizado" && ok "recorte traz a 0.46.3" || nok "recorte 0.46.3"
-out="$(ORQ_HERDR="$AQUI/herdr-stub" ORQ_RAIZ="$PR" ORQ_ESTADO="$PE" "$ORQ" status 2>&1)"; tem "orq status mostra a atualização não vista" "plugin jaguar-plus — atualizado 0.46.2 -> 0.46.3 (reiniciar sessões) (não visto pelo esperar)"
-out="$(env -u ORQ_HERDR HERDR_ENV=1 ORQ_HERDR="$AQUI/herdr-stub" ORQ_RAIZ="$PR" ORQ_ESTADO="$PE" ORQ_PLUGINS_JSON="$PJD" "$ORQ" esperar --max 5 2>&1)"
-tem "esperar global acorda com o plugin" "plugin  atualizado 0.46.2 -> 0.46.3 (reiniciar sessões)"
+out="$(ORQ_RAIZ="$PR" ORQ_ESTADO="$PE" "$ORQ" status 2>&1)"; tem "orq status mostra a atualização não vista" "plugin jaguar-plus — atualizado 0.46.2 -> 0.46.3 (reiniciar sessões)"
 tem "e traz o changelog" "- **0.46.3** · 2026-12-02 · #175 — fix: pequeno"
-[ ! -e "$PE/.plugin-atualizado" ] && ok "evento consumido" || nok "evento não consumido"
-out="$(ORQ_HERDR="$AQUI/herdr-stub" ORQ_RAIZ="$PR" ORQ_ESTADO="$PE" "$ORQ" status 2>&1)"; tem "status depois: última checagem" "plugin jaguar-plus — última checagem"
+[ ! -e "$PE/.plugin-atualizado" ] && ok "evento consumido pelo status" || nok "evento não consumido"
+out="$(ORQ_RAIZ="$PR" ORQ_ESTADO="$PE" "$ORQ" status 2>&1)"; tem "status depois: última checagem" "plugin jaguar-plus — última checagem"
 pa >/dev/null 2>&1; igual "rodada seguinte: em dia, sem notificar de novo" "$(wc -l < "$SC/notificacoes" | tr -d ' ')" 1
 
 # 3. update pedindo confirmação
