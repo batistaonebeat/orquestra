@@ -300,6 +300,34 @@ cmd_estado() {
   esac
 }
 
+cmd_worktree() {
+  [ $# -eq 2 ] || die "uso: orq worktree <slug> <repo>"
+  local slug="$1" repo="$2" d topo linha wt
+  exigir_demanda "$slug"
+  [ "$(fase_de "$slug")" = implementando ] \
+    || die "'$slug' está em $(fase_de "$slug"); worktrees só nascem em implementando (depois do gate)"
+  conferir_aprovado "$slug"
+  d="$(dir_demanda "$slug")"
+  [ -d "$RAIZ/$repo/.git" ] || [ -f "$RAIZ/$repo/.git" ] || die "repo '$RAIZ/$repo' não é um checkout git"
+  topo="$RAIZ/$repo/.claude/flow/topology.json"
+  [ -f "$topo" ] || die "$repo não tem .claude/flow/topology.json: sem ele não sei qual é a LINHA; configure o fluxo do repo antes"
+  linha="$(jq -r '.linha // .mainline // empty' "$topo" 2>/dev/null)" || linha=""
+  [ -n "$linha" ] || die "topology.json de $repo não tem a chave linha (nem mainline): defina a LINHA lá"
+  git -C "$RAIZ/$repo" remote get-url origin >/dev/null 2>&1 \
+    || die "$repo não tem o remoto origin: a worktree sai de origin/$linha; adicione o remoto"
+  wt="$WORKTREES/$repo-wt-$slug"
+  [ ! -e "$wt" ] || die "worktree '$wt' já existe; decida se reaproveita ou remove"
+  git -C "$RAIZ/$repo" fetch -q origin || die "git fetch origin falhou em $repo"
+  git -C "$RAIZ/$repo" rev-parse --verify -q "refs/remotes/origin/$linha" >/dev/null \
+    || die "origin/$linha não existe em $repo (LINHA do topology.json)"
+  mkdir -p "$WORKTREES"
+  git -C "$RAIZ/$repo" worktree add -q --detach "$wt" "origin/$linha" || die "git worktree add falhou em $repo"
+  echo "$repo $wt" >> "$d/worktrees"
+  registrar "$slug" "worktree $repo $wt"
+  echo "$wt"
+  echo "agora: rode /jp:branch-open de dentro da worktree e depois git -C $wt switch <branch>"
+}
+
 cmd_dev() {
   [ $# -eq 3 ] || die "uso: orq dev <slug> <repo> <branch>"
   local slug="$1" repo="$2" branch="$3" d ap nome wt ancora r pane ws dir
@@ -800,7 +828,7 @@ main() {
     fila)
       if [ "${1:-}" = --atualizar ]; then shift; ORQ_RAIZ="$RAIZ" ORQ_ESTADO="$ESTADO" "$ORQ_HOME/scripts/orq-fila" --atualizar "$@" >/dev/null || true; fi
       ORQ_RAIZ="$RAIZ" ORQ_ESTADO="$ESTADO" exec "$ORQ_HOME/scripts/orq-fila" --idade "$@" ;;
-    nova|sessao|estado|dev|falar|ler|teclas|status|esperar|reviver|rotular|fechar|nota|card|stg) "cmd_$sub" "$@" ;;
+    nova|sessao|estado|worktree|dev|falar|ler|teclas|status|esperar|reviver|rotular|fechar|nota|card|stg) "cmd_$sub" "$@" ;;
     plugin-diario) cmd_plugin_diario "$@" ;;
     ajuda|-h|--help) ajuda ;;
     *) die "comando desconhecido '$sub' (orq ajuda)" ;;

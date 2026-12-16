@@ -97,40 +97,49 @@ deve_falhar "contrato mudado barra implementando" "mudou depois da aprovação (
 sed -i '' '$d' "$ESTADO/pivot/contrato.md" 2>/dev/null || sed -i '$d' "$ESTADO/pivot/contrato.md"
 deve_passar "spec igual libera implementando" "$ORQ" estado pivot implementando
 
-echo "dev"
-novo_repo jaguar-plus-frontend feat/pivot
-deve_falhar "dev antes de implementando" "implementando" env ORQ_PAPEL=lider "$ORQ" dev pivot jaguar-plus-frontend feat/pivot
-env ORQ_PAPEL=lider "$ORQ" estado pivot implementando >/dev/null
-deve_falhar "dev não cria dev" "dev não cria" env ORQ_PAPEL=dev "$ORQ" dev pivot jaguar-plus-frontend feat/pivot
-deve_falhar "branch inexistente" "branch-open" env ORQ_PAPEL=lider "$ORQ" dev pivot jaguar-plus-frontend nao-existe
-deve_passar "cria dev" env ORQ_PAPEL=lider "$ORQ" dev pivot jaguar-plus-frontend feat/pivot
-[ -d "$ORQ_RAIZ/worktrees/jaguar-plus-frontend-wt-pivot" ] && ok "worktree criada" || nok "worktree criada"
-igual "branch da worktree" "$(git -C "$ORQ_RAIZ/worktrees/jaguar-plus-frontend-wt-pivot" branch --show-current)" feat/pivot
-grep -q "agent start dev-pivot-frontend" "$STUB_DIR/calls" && ok "nome curto do dev" || nok "nome curto do dev"
-grep -q "pane split --pane w1:p1 --direction right" "$STUB_DIR/calls" && ok "1º dev à direita do líder" || nok "1º dev à direita"
-[ -f "$ESTADO/pivot/jaguar-plus-frontend.md" ] && ok "canal do dev criado" || nok "canal do dev"
-grep -q "pane rename w1:p[0-9]* pivot - dev frontend" "$STUB_DIR/calls" && ok "pane do dev rotulada" || nok "pane do dev rotulada"
-grep -q "pane split .*--env ORQ_PAPEL=dev .*--env DISABLE_AUTO_UPDATE=true" "$STUB_DIR/calls" && ok "pane do dev sem update do omz" || nok "omz env no split"
-P="$ESTADO/pivot/.prompt-dev-jaguar-plus-frontend.md"
-grep -q "{{" "$P" && nok "prompt do dev sem placeholders" || ok "prompt do dev sem placeholders"
-grep -q "Leia $ESTADO/pivot/.prompt-self-review.md e siga. worktree=$ORQ_RAIZ/worktrees/jaguar-plus-frontend-wt-pivot" "$P" \
-  && ok "dev despacha self-review em subagent" || nok "self-review no prompt do dev"
-grep -q "Leia $ESTADO/pivot/.prompt-review-ui.md e siga. worktree=$ORQ_RAIZ/worktrees/jaguar-plus-frontend-wt-pivot" "$P" \
-  && ok "dev despacha a passada de UI em subagent" || nok "passada de UI no prompt do dev"
-deve_falhar "dev duplicado" "já existe" env ORQ_PAPEL=lider "$ORQ" dev pivot jaguar-plus-frontend feat/pivot
-novo_repo jaguar-plus feat/pivot
-"$ORQ" dev pivot jaguar-plus feat/pivot >/dev/null 2>&1
-grep -q "pane split --pane w1:p[0-9]* --direction down" "$STUB_DIR/calls" && ok "2º dev empilhado" || nok "2º dev empilhado"
+echo "worktree"
+novo_repo_remoto() { # nome chave-topology branch-da-linha
+  git init -q -b "$3" "$ORQ_RAIZ/$1"
+  git -C "$ORQ_RAIZ/$1" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init
+  git init -q --bare "$T/remotos/$1.git"
+  git -C "$ORQ_RAIZ/$1" remote add origin "$T/remotos/$1.git"
+  git -C "$ORQ_RAIZ/$1" push -q origin "$3"
+  mkdir -p "$ORQ_RAIZ/$1/.claude/flow"
+  printf '{"%s": "%s"}\n' "$2" "$3" > "$ORQ_RAIZ/$1/.claude/flow/topology.json"
+}
+mkdir -p "$T/remotos"
+novo_repo_remoto jaguar-plus-frontend mainline master
+novo_repo_remoto jaguar-plus linha main
+git init -q "$ORQ_RAIZ/sem-topo"; git -C "$ORQ_RAIZ/sem-topo" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init
+git init -q "$ORQ_RAIZ/sem-origin"; git -C "$ORQ_RAIZ/sem-origin" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init
+mkdir -p "$ORQ_RAIZ/sem-origin/.claude/flow"; echo '{"linha": "main"}' > "$ORQ_RAIZ/sem-origin/.claude/flow/topology.json"
+novo_repo_remoto sem-linha outra master
+deve_passar "nova2 -> aprovado (demanda de espera)" "$ORQ" nova espera "$T/brief.md"
+for f in investigando spec-pronto; do [ "$f" = spec-pronto ] && echo "# s" > "$ESTADO/espera/spec.md"; env ORQ_PAPEL=lider "$ORQ" estado espera "$f" >/dev/null; done
+"$ORQ" estado espera aprovado >/dev/null
+deve_falhar "worktree antes de implementando" "implementando" "$ORQ" worktree espera jaguar-plus
+env ORQ_PAPEL=lider "$ORQ" estado pivot implementando >/dev/null 2>&1
+deve_falhar "worktree sem argumentos" "uso" "$ORQ" worktree pivot
+deve_falhar "repo sem topology" "topology.json" "$ORQ" worktree pivot sem-topo
+[ ! -e "$ORQ_RAIZ/worktrees/sem-topo-wt-pivot" ] && ok "nada criado sem topology" || nok "pasta criada"
+deve_falhar "topology sem a LINHA" "topology.json" "$ORQ" worktree pivot sem-linha
+deve_falhar "repo sem origin" "origin" "$ORQ" worktree pivot sem-origin
+[ ! -e "$ORQ_RAIZ/worktrees/sem-origin-wt-pivot" ] && ok "nada criado sem origin" || nok "pasta criada sem origin"
+deve_passar "cria worktree destacada" "$ORQ" worktree pivot jaguar-plus-frontend
+W="$ORQ_RAIZ/worktrees/jaguar-plus-frontend-wt-pivot"
+igual "destacada (sem branch)" "$(git -C "$W" branch --show-current)" ""
+igual "na LINHA do remoto" "$(git -C "$W" rev-parse HEAD)" "$(git -C "$ORQ_RAIZ/jaguar-plus-frontend" rev-parse origin/master)"
+grep -qx "jaguar-plus-frontend $W" "$ESTADO/pivot/worktrees" && ok "worktree registrada" || nok "registro"
+out="$("$ORQ" worktree pivot jaguar-plus 2>&1)"
+echo "$out" | grep -qF "agora: rode /jp:branch-open de dentro da worktree e depois git -C $ORQ_RAIZ/worktrees/jaguar-plus-wt-pivot switch <branch>" && ok "imprime o próximo passo" || nok "próximo passo: $out"
+igual "segunda worktree registrada" "$(wc -l < "$ESTADO/pivot/worktrees" | tr -d ' ')" 2
+"$ORQ" status pivot | grep -q "worktree jaguar-plus $ORQ_RAIZ/worktrees/jaguar-plus-wt-pivot" && ok "status mostra a worktree" || nok "status sem worktree"
+deve_falhar "worktree duplicada" "já existe" "$ORQ" worktree pivot jaguar-plus-frontend
+deve_falhar "repo inexistente" "não é um checkout" "$ORQ" worktree pivot nao-existe
+echo "mudança" >> "$ESTADO/pivot/spec.md"
+deve_falhar "spec mudado barra a worktree" "mudou depois da aprovação" "$ORQ" worktree pivot sem-topo
+sed -i '' '$d' "$ESTADO/pivot/spec.md" 2>/dev/null || sed -i '$d' "$ESTADO/pivot/spec.md"
 
-novo_repo jaguar-plus-ui feat/pivot
-out="$(STUB_TRUST=1 "$ORQ" dev pivot jaguar-plus-ui feat/pivot 2>&1)"
-echo "$out" | grep -q "confiei na worktree nova" && ok "dev confia na worktree nova" || nok "trust dev: $out"
-grep -q "agent send-keys dev-pivot-ui down enter" "$STUB_DIR/calls" && ok "responde o diálogo com down+enter" || nok "teclas trust"
-rm -rf "$ORQ_RAIZ/.orquestra/demandas/trust"
-STUB_TRUST=1 "$ORQ" nova trust "$T/brief.md" >/dev/null 2>&1 && nok "líder não confia sozinho" || ok "líder não confia sozinho"
-sed -i '' '/^dev-pivot-ui \|^lider-trust /d' "$STUB_DIR/agents" 2>/dev/null; rm -rf "$ESTADO/trust"
-grep -v '^dev-pivot-ui ' "$STUB_DIR/agents" | grep -v '^lider-trust ' > "$STUB_DIR/a2"; mv "$STUB_DIR/a2" "$STUB_DIR/agents"
-awk '$1!="dev-pivot-ui"' "$ESTADO/pivot/agentes" > "$T/ag"; mv "$T/ag" "$ESTADO/pivot/agentes"
 
 echo "esperar"
 deve_falhar "--max sem eventos" "nada relevante" "$ORQ" esperar --max 1
