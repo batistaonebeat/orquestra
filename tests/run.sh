@@ -61,8 +61,17 @@ grep -q '`jp:branch-open`' "$ESTADO/pivot/.prompt-lider.md" && grep -q '"/jp:pr-
   && ok "passada de UI renderizada na demanda" || nok "passada de UI renderizada na demanda"
 grep -q "Leia $ESTADO/pivot/.prompt-review-ui.md e siga. worktree=" "$ESTADO/pivot/.prompt-lider.md" \
   && ok "líder aponta a passada de UI em subagent" || nok "passada de UI no prompt do líder"
-grep -q "worktree add $ORQ_RAIZ/worktrees/<repo>-wt-pivot" "$ESTADO/pivot/.prompt-lider.md" \
+PLD="$ESTADO/pivot/.prompt-lider.md"
+grep -qF "$ORQ_RAIZ/worktrees/<repo>-wt-pivot" "$PLD" \
   && ok "prompt do líder põe a worktree em worktrees/" || nok "worktrees/ no prompt do líder"
+for m in 'SPEC PRONTO' 'PERGUNTA:' 'PEDIDO DE OK:' 'PEDIDO DE LOGIN:' 'PRONTO PARA PR:' 'PRS ABERTOS'; do
+  grep -qF "$m" "$PLD" && ok "líder tem o marcador $m" || nok "marcador $m no prompt do líder"
+done
+grep -qF "orq worktree pivot <repo>" "$PLD" && ok "líder cria a worktree com orq worktree" || nok "orq worktree no prompt do líder"
+grep -qF "branch --show-current" "$PLD" && ok "líder confere a branch do checkout principal (L7)" || nok "L7 no prompt do líder"
+for x in 'orq dev' 'orq esperar' 'orq falar' 'orq ler' 'herdr' 'PRONTO PARA TESTE EM STG'; do
+  grep -qF "$x" "$PLD" && nok "o prompt do líder ainda cita '$x'" || ok "o prompt do líder não cita '$x'"
+done
 grep -q "{{" "$ESTADO/pivot/.prompt-lider.md" && nok "template sem placeholders" || ok "template sem placeholders"
 deve_falhar "demanda duplicada" "já existe" "$ORQ" nova pivot "$T/brief.md"
 
